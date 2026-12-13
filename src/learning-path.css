@@ -1,0 +1,181 @@
+.path-levels {
+  margin-bottom: 1rem;
+}
+
+.path-levels .button[aria-current="page"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.path-sections {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.5rem;
+  margin-bottom: 1.4rem;
+  border-bottom: 1px solid var(--line);
+}
+.path-sections a { padding: .7rem 0; border-bottom: .17rem solid transparent; color: var(--muted); }
+.path-sections a[aria-current="page"] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+.path-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 33%);
+  align-items: center;
+  gap: clamp(1.25rem, 4vw, 3rem);
+  padding: clamp(1.3rem, 3.8vw, 2.75rem);
+  background: #263b9c;
+}
+
+.path-hero h2 { margin-top: 0; }
+.path-hero .path-next-topic { margin-top: 1.35rem; color: #fff; font-weight: 650; }
+.path-hero .feature-button { margin-top: .75rem; }
+
+.path-hero .path-progress {
+  display: grid;
+  gap: .55rem;
+  align-content: center;
+  padding: 1.3rem;
+  border-radius: .2rem 1.05rem 1.05rem .2rem;
+  border-left: .35rem solid #a9b9f5;
+  background: #f0f3ff;
+  color: #243465;
+}
+
+.path-progress label { font-size: .82rem; color: #455580; }
+.path-progress strong { font-size: clamp(1.1rem, 2.1vw, 1.6rem); letter-spacing: -.035em; }
+.path-progress progress { display: block; height: .6rem; overflow: hidden; border: 0; border-radius: 1rem; background: #d5defa; }
+.path-progress progress::-webkit-progress-bar { border-radius: 1rem; background: #d5defa; }
+.path-progress progress::-webkit-progress-value { border-radius: 1rem; background: var(--accent); }
+.path-progress progress::-moz-progress-bar { border-radius: 1rem; background: var(--accent); }
+.path-hero .path-progress p { margin: 0; color: #455580; font-size: .86rem; }
+
+.path-message { display: grid; gap: .85rem; justify-items: start; }
+.oxford-content { display: grid; gap: 1rem; }
+.oxford-content > :is(.button, .back) { justify-self: start; }
+.oxford-search { width: min(100%, 27rem); }
+.oxford-topic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: .75rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.oxford-topic-card { display: flex; flex-direction: column; gap: .4rem; height: 100%; overflow-wrap: anywhere; }
+.oxford-topic-card:hover { border-color: var(--accent); }
+.oxford-topic-card span { margin-top: auto; color: var(--muted); font-size: .88rem; }
+.oxford-practice { display: grid; gap: .75rem; }
+.oxford-practice label { width: min(100%, 16rem); }
+.oxford-topic h3 a { color: var(--accent); }
+.oxford-topic ul { list-style: none; padding: 0; margin: .4rem 0 0; }
+.oxford-topic li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: .2rem .9rem;
+  padding: .65rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.oxford-topic li:last-child { border-bottom: 0; }
+.oxford-entries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .85rem;
+  grid-column: 1 / -1;
+  font-size: .9rem;
+}
+.oxford-entries a { color: var(--accent); text-decoration: underline; }
+@media (max-width: 460px) {
+  .oxford-topic li { grid-template-columns: minmax(0, 1fr); }
+}
+.path-curriculum { display: grid; gap: .65rem; margin-top: 1.85rem; }
+.path-curriculum-heading { display: grid; gap: .3rem; margin: 0 0 .3rem; }
+.path-curriculum-heading p { color: var(--muted); }
+.path-unit { border: 1px solid var(--line); border-radius: .85rem; background: var(--surface); }
+.path-unit > summary {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  min-height: 3.35rem;
+  padding: .85rem 1rem;
+  border-radius: .85rem;
+  list-style: none;
+}
+
+.path-unit > summary:hover { background: #f4f6ff; }
+.path-unit > summary::-webkit-details-marker { display: none; }
+.path-unit > summary::after {
+  content: "";
+  flex: none;
+  width: .42rem;
+  height: .42rem;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-.1rem) rotate(45deg);
+}
+
+.path-unit[open] > summary::after { transform: translateY(.1rem) rotate(225deg); }
+.path-unit-title { margin-right: auto; font-size: 1.05rem; font-weight: 700; overflow-wrap: anywhere; }
+.path-unit-count { flex: none; color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+
+.path-lessons {
+  position: relative;
+  display: grid;
+  gap: .25rem;
+  margin: 0;
+  padding: .25rem .5rem .65rem;
+  list-style: none;
+}
+
+.path-lessons::before {
+  content: "";
+  position: absolute;
+  top: 1.8rem;
+  bottom: 2.1rem;
+  left: 2rem;
+  width: 2px;
+  background: #e0e6f6;
+}
+
+.path-lesson {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.95rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  min-height: 3.05rem;
+  padding: .5rem;
+  border: 1px solid transparent;
+  border-radius: .65rem;
+}
+
+a.path-lesson:hover { border-color: #aab8f6; }
+.path-lesson-number {
+  display: grid;
+  place-items: center;
+  width: 1.95rem;
+  height: 1.95rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #f5f7fc;
+  color: var(--muted);
+  font-size: .74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.path-lesson-name { font-weight: 630; overflow-wrap: anywhere; }
+.path-lesson-status { justify-self: end; text-align: right; color: var(--muted); font-size: .81rem; }
+.path-lessons [data-state="current"] .path-lesson { border-color: #c0cbf7; background: var(--accent-soft); }
+.path-lessons [data-state="current"] .path-lesson-number { border-color: var(--accent); background: var(--accent); color: #fff; }
+.path-lessons [data-state="current"] .path-lesson-status { color: var(--accent); }
+.path-lessons [data-state="locked"] .path-lesson-name { color: var(--muted); }
+.path-lessons [data-state="done"] .path-lesson-number { border-color: #a5d5c5; background: #e7f5ef; color: var(--success); }
+.path-lessons [data-state="done"] .path-lesson-status { color: var(--success); }
+
+@media (max-width: 570px) {
+  .path-hero { grid-template-columns: minmax(0, 1fr); }
+  .path-hero .path-progress { padding: 1rem; }
+  .path-lesson { gap: .55rem; }
+}

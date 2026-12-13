@@ -1,0 +1,37 @@
+[
+  {
+    "id": "home",
+    "title": "Дом, быт и одежда",
+    "words": [
+      {"term": "cleaning", "entries": [{"part": "noun", "path": "cleaning"}], "translation": "уборка, чистка"}
+    ]
+  },
+  {
+    "id": "food",
+    "title": "Еда, напитки и готовка",
+    "words": [
+      {"term": "feeding", "entries": [{"part": "noun", "path": "feeding"}], "translation": "кормление"}
+    ]
+  },
+  {
+    "id": "shopping",
+    "title": "Покупки, деньги и услуги",
+    "words": [
+      {"term": "accounting", "entries": [{"part": "noun", "path": "accounting"}], "translation": "бухгалтерский учёт"}
+    ]
+  },
+  {
+    "id": "society",
+    "title": "Общество, право и политика",
+    "words": [
+      {"term": "major", "entries": [{"part": "noun", "path": "major_2"}], "translation": "майор; основная специальность (амер.)"}
+    ]
+  },
+  {
+    "id": "feelings",
+    "title": "Эмоции, характер и поведение",
+    "words": [
+      {"term": "angrily", "entries": [{"part": "adverb", "path": "angrily"}], "translation": "сердито"}
+    ]
+  }
+]

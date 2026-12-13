@@ -1,0 +1,25 @@
+{
+  "name": "cardly",
+  "workers_dev": true,
+  "preview_urls": false,
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "triggers": { "crons": ["0 22 * * *"] },
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "images": { "binding": "IMAGES" },
+  "r2_buckets": [
+    { "binding": "CARD_PHOTOS", "bucket_name": "cardly-private-photos" }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cardly",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ]
+}

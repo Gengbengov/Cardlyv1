@@ -1,0 +1,115 @@
+"""Rebuild the checked-in Cardly illustrations using /usr/bin/python3 on Debian.
+
+Input versions: ibus-data 1.5.32, unicode-data 15.1, fonts-noto-color-emoji 2.051.
+Build tools: python3-gi, gir1.2-ibus-1.0, python3-pil (with RAQM and WebP).
+No runtime dependency on the generator, its packages, fonts or external services.
+"""
+import json
+from pathlib import Path
+
+import gi
+from PIL import Image, ImageDraw, ImageFont
+
+gi.require_version("IBus", "1.0")
+from gi.repository import IBus
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / "public/card-pictograms"
+SOURCE = Path("/usr/share")
+FONT = ImageFont.truetype(str(SOURCE / "fonts/truetype/noto/NotoColorEmoji.ttf"), 109)
+
+
+def dictionary(locale):
+    return {item.get_emoji(): item for item in IBus.EmojiData.load(str(SOURCE / f"ibus/dicts/emoji-{locale}.dict"))}
+
+
+def draw_glyph(emoji):
+    canvas = Image.new("RGBA", (160, 140))
+    draw = ImageDraw.Draw(canvas)
+    if draw.textlength(emoji, font=FONT) > canvas.width:
+        return None  # A sequence unsupported by this font would render as separate symbols.
+    draw.text((0, 0), emoji, font=FONT, embedded_color=True)
+    bounds = canvas.getbbox()
+    return canvas.crop(bounds) if bounds else None
+
+
+def make_thumbnail(illustrations):
+    canvas = Image.new("RGBA", (240, 150))
+    for emoji, center, size in illustrations:
+        glyph = draw_glyph(emoji)
+        if glyph is None:
+            return None
+        glyph.thumbnail((size, size), Image.Resampling.LANCZOS)
+        x, y = center
+        canvas.alpha_composite(glyph, (x - glyph.width // 2, y - glyph.height // 2))
+    return canvas
+
+
+def write_catalog():
+    OUTPUT.mkdir(exist_ok=True)
+    english, russian = dictionary("en"), dictionary("ru")
+    rows = []
+
+    def add(slug, en, ru, tags, illustration):
+        if illustration is None:
+            return
+        illustration.save(OUTPUT / f"{slug}.webp", format="WEBP", quality=86, method=5)
+        rows.append([slug, en, ru, sorted(set(tags) - {en, ru, ""})])
+
+    # Keep stable Unicode code-point paths across catalogue and artwork updates.
+    for line in (SOURCE / "unicode/emoji/emoji-test.txt").read_text().splitlines():
+        if "; fully-qualified" not in line:
+            continue
+        points = [int(code, 16) for code in line.split(";")[0].split()]
+        if any(0x1F3FB <= code <= 0x1F3FF for code in points):
+            continue
+        emoji = "".join(map(chr, points))
+        en, ru = english.get(emoji), russian.get(emoji)
+        if not en or not ru or en.get_category() in ("Flags", "Component"):
+            continue
+        slug = "-".join(f"{code:x}" for code in points if code != 0xFE0F)
+        tags = en.get_annotations() + ru.get_annotations()
+        if emoji == "🏞️":
+            # This landscape depicts a river flanked by trees and mountains.
+            tags += ["river", "river bank", "bank", "riverbank", "riverside", "река", "берег реки", "речной берег"]
+        add(slug, en.get_description(), ru.get_description(), tags, make_thumbnail([(emoji, (120, 75), 122)]))
+
+    # Some abstract concepts are clearer as a tiny scene with two participants.
+    add("jealous-couple", "jealousy", "Ревность в отношениях",
+        ["jealous", "jealousy", "jelaus", "ревность", "ревновать", "ревнивый", "ревнивость"],
+        make_thumbnail([("😒", (55, 82), 81), ("💑", (166, 72), 115)]))
+    add("proud-winner", "pride", "Гордость за победу",
+        ["proud", "pride", "winner", "prize", "achievement", "гордость", "гордый", "гордиться", "победитель", "достижение"],
+        make_thumbnail([("😊", (64, 78), 95), ("🏆", (168, 70), 112)]))
+
+    add("envy-award", "envy", "Зависть к чужой награде",
+        ["envious", "envy", "jealous", "jealousy", "зависть", "завидовать", "завистливый"],
+        make_thumbnail([("😒", (47, 82), 73), ("😄", (148, 72), 86), ("🏅", (180, 104), 56)]))
+    add("meal", "food", "Еда на столе",
+        ["meal", "еда", "пища", "блюда"],
+        make_thumbnail([("🥗", (58, 77), 86), ("🍛", (159, 71), 118), ("🥖", (107, 111), 70)]))
+    # The runner is airborne over the bar. Use the extra marks to distinguish a jump from a run.
+    jump = make_thumbnail([("🏃", (110, 56), 96)])
+    pen = ImageDraw.Draw(jump)
+    pen.rounded_rectangle((87, 113, 151, 120), radius=3, fill="#697aa2")
+    pen.rounded_rectangle((143, 118, 149, 141), radius=2, fill="#9aabcf")
+    pen.rounded_rectangle((131, 138, 159, 143), radius=2, fill="#697aa2")
+    add("jump-hurdle", "jump", "Прыжок через барьер",
+        ["leap", "jumping", "hurdle", "прыгать", "прыгнуть", "прыжок", "перепрыгнуть", "барьер"], jump)
+
+    # One row per line keeps updates reviewable and the main app can load the index lazily.
+    serialized = [json.dumps(row, ensure_ascii=False, separators=(",", ":")) for row in rows]
+    (ROOT / "src/pictogram-data.json").write_text("[\n" + ",\n".join(serialized) + "\n]\n")
+    ids = " ".join(row[0] for row in rows)
+    (ROOT / "src/pictogram-ids.ts").write_text(
+        "// Generated by scripts/build-pictograms.py. Shared by the browser and Worker.\n"
+        + "const ids = new Set('" + ids + "'.split(' '));\n\n"
+        + "export function isPictogramPath(value: string) {\n"
+        + "  const match = /^\\/card-pictograms\\/([a-z0-9-]+)\\.webp$/.exec(value);\n"
+        + "  return Boolean(match && match[0] === value && ids.has(match[1]));\n}\n"
+    )
+    print(f"{len(rows)} illustrations")
+
+
+if __name__ == "__main__":
+    write_catalog()

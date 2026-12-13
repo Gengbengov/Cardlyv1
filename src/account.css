@@ -1,0 +1,29 @@
+.settings { width: min(100%, 46rem); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.settings .page-heading { margin-bottom: .5rem; }
+.settings .surface { padding: clamp(1rem, 2.5vw, 1.6rem); }
+.settings h2 { font-size: clamp(1.22rem, 2.5vw, 1.47rem); }
+.settings-identity { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.profile-row, .profile-meta, .settings-bar, .sessions li { display: flex; align-items: center; gap: .75rem 1rem; }
+.profile-row { overflow-wrap: anywhere; }
+.profile-row .avatar { width: 3.25rem; height: 3.25rem; font-size: 1.42rem; }
+.profile-row p { margin-top: .2rem; }
+.profile-meta, .settings-bar { flex-wrap: wrap; }
+.settings-bar { justify-content: space-between; }
+.profile-meta, .verified { font-weight: 630; font-size: .9rem; }
+.verified { display: inline-flex; align-items: center; gap: .3rem; color: var(--success); }
+.verify-address { display: grid; gap: .85rem; justify-items: start; padding-top: 1rem; border-top: 1px solid var(--line); }
+.settings .auth-credentials { width: min(100%, 26rem); }
+.settings-bar + form { margin-top: 1rem; }
+.settings .delete-trigger { padding: .4rem .65rem; font-size: .92rem; margin-left: 0; }
+.sessions { list-style: none; padding: 0; margin: .9rem 0 0; }
+.sessions li { flex-wrap: wrap; padding: 1rem 0; border-top: 1px solid var(--line); }
+.sessions li:last-child { padding-bottom: 0; }
+.sessions li > .icon { color: var(--muted); }
+.sessions li > div { flex: 1 1 12rem; }
+.sessions small { display: block; margin-top: .3rem; }
+@media (max-width: 540px) {
+  .settings .delete-trigger { padding-inline: 0; min-height: 2.4rem; }
+  .sessions li > .icon { display: none; }
+  .profile-row { gap: .65rem; }
+  .profile-row .avatar { font-size: 1.1rem; width: 2.4rem; height: 2.4rem; }
+}
