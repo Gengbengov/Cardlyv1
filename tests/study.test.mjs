@@ -37,6 +37,14 @@ test('review uses the precise missed card, preserving duplicate terms and skippe
   assert.deepEqual(grade.mistakes, []);
 });
 
+test('skipping an unavailable dictation recording does not create a score or a mistake', () => {
+  const result = summarize([null, { card: cards[0], correct: true }, { card: cards[1], correct: false, response: '' }]);
+  assert.deepEqual(result.wordAnswers, [{ term: 'flat', correct: true }, { term: 'apartment', correct: false }]);
+  assert.deepEqual(result.missedCards, [cards[1]]);
+  assert.deepEqual(result.mistakes, [{ card: cards[1], response: '' }]);
+  assert.deepEqual(summarize([null, null]), { wordAnswers: [], mistakes: [], missedCards: [] });
+});
+
 test('different picture prompts with the same text still require different answers', () => {
   const [red, blue] = withAlternativeTerms([
     { term: 'red', definition: 'цвет', imageUrl: '/card-colors/red.png' },

@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { verifySite } from './check-live.mjs';
+import { checkSpeechIndex, verifySite } from './check-live.mjs';
+import { releaseVoice } from './voice-packs.mjs';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
@@ -40,7 +41,15 @@ function wrangler(args, { capture, env } = {}) {
 
 function signIn(run, accountId, log) {
   const whoami = () => JSON.parse(run(['whoami', '--json'], { capture: true }));
-  let user = whoami();
+  let user;
+  try { user = whoami(); }
+  catch (error) {
+    // An expired OAuth login can be reported on stderr instead of as JSON.
+    if (/Cloudflare auth server could not be reached/i.test(error.message))
+      throw new Error('Wrangler не смог подключиться к Cloudflare для обновления входа. Повторите команду в терминале с доступом к сети.', { cause: error });
+    if (!/auth token has expired and could not be refreshed, and the environment is non-interactive/i.test(error.message)) throw error;
+    user = { loggedIn: false };
+  }
   if (!user.loggedIn) {
     log('Подтвердите вход на странице Cloudflare по инструкции Wrangler. Никому не отправляйте код.');
     run(['login', '--device', '--browser=false']);
@@ -129,20 +138,35 @@ export function deploymentUrl(log, name) {
 }
 
 export async function deploy(args, {
-  run = wrangler, verify = verifySite, log = console.log, html, accountId = process.env.CLOUDFLARE_ACCOUNT_ID,
+  run = wrangler, verify = verifySite, readVoice = releaseVoice, log = console.log, html, javascript, accountId = process.env.CLOUDFLARE_ACCOUNT_ID,
 } = {}) {
   const dryRun = args.includes('--dry-run');
   const migrateOnly = args.includes('--migrate-only');
-  if (args.some(flag => !['--dry-run', '--migrate-only', '--with-photos', '--without-photos'].includes(flag))
+  const withoutVoice = args.includes('--without-voice');
+  if (args.some(flag => !['--dry-run', '--migrate-only', '--with-photos', '--without-photos', '--with-voice', '--without-voice'].includes(flag))
+    || (withoutVoice && args.includes('--with-voice'))
     || (args.includes('--with-photos') && args.includes('--without-photos')) || (migrateOnly && args.length !== 1)) {
-    throw new Error('Используйте npm run deploy [-- --dry-run] [--with-photos | --without-photos] или npm run db:remote.');
+    throw new Error('Используйте npm run deploy [-- --dry-run] [--with-photos | --without-photos] [--without-voice | --with-voice] или npm run db:remote.');
   }
   const { config, error } = ts.parseConfigFileTextToJson('wrangler.jsonc', read('wrangler.jsonc'));
   if (error) throw new Error('Проверьте синтаксис wrangler.jsonc.');
+  delete config.ai;
+  const library = migrateOnly || withoutVoice ? null : readVoice(resolve(root, config.assets.directory));
+  if (args.includes('--with-voice') && !library)
+    throw new Error('Аудиофайлы не подготовлены. Сначала выполните npm run voice:prepare.');
+  if (!migrateOnly) config.vars = { ...config.vars, CARDLY_VOICE: library ?? 'off' };
+  const description = library
+    ? 'Kokoro Heart' + (library.includes('-full-') ? ' для всего словаря.' : ' для слов из курсов.')
+    : 'Озвучка выключена.';
   const db = config.d1_databases.find(item => item.binding === 'DB');
   const asset = !migrateOnly && (html ?? read('dist/index.html')).match(/src="(\/assets\/index-[\w-]+\.js)"/)?.[1];
   if (!migrateOnly && !asset) throw new Error('Сначала соберите интерфейс Cardly.');
+  if (!migrateOnly) checkSpeechIndex(javascript ?? read('dist' + asset));
   if (!dryRun) {
+    if (!migrateOnly) {
+      log(description);
+      if (!library && !withoutVoice) log('Для выпуска курсов с озвучкой Heart выполните npm run deploy:voice.');
+    }
     config.account_id = signIn(run, accountId || config.account_id, log);
     const invoke = run;
     run = (params, options = {}) => invoke(params, { ...options, env: { ...options.env, CLOUDFLARE_ACCOUNT_ID: config.account_id } });
@@ -159,11 +183,18 @@ export async function deploy(args, {
   const base = resolve(root, '.cardly-deploy-' + randomUUID());
   const file = base + '.jsonc';
   const output = base + '.jsonl';
-  writeFileSync(file, JSON.stringify(config, null, 2), { flag: 'wx', mode: 0o600 });
+  const assets = base + '-assets';
   try {
+    if (withoutVoice && existsSync(resolve(root, config.assets.directory, 'voices'))) {
+      const original = resolve(root, config.assets.directory);
+      cpSync(original, assets, { recursive: true, filter: path => path !== resolve(original, 'voices') });
+      config.assets.directory = assets;
+    }
+    writeFileSync(file, JSON.stringify(config, null, 2), { flag: 'wx', mode: 0o600 });
     const options = ['--config', file];
     if (dryRun) {
-      log('Пробная сборка ' + (config.r2_buckets ? 'с R2' : 'без R2') + '. Публикация не выполняется.');
+      log('Пробная сборка ' + (config.r2_buckets ? 'с R2. ' : 'без R2. ') +
+        description + ' Публикация не выполняется.');
       return run(['deploy', '--dry-run', ...options]);
     }
     migrate(run, db, file);
@@ -172,7 +203,7 @@ export async function deploy(args, {
     const url = deploymentUrl(read(output), config.name);
     log('Адрес Cardly в Cloudflare — ' + url);
     try {
-      await verify(url, asset, log);
+      await verify(url, asset, log, library);
     } catch (error) {
       throw new Error('Cloudflare принял версию. Проверка сайта не пройдена. ' + error.message +
         '\nПовторите проверку без публикации командой npm run check:live -- ' + url, { cause: error });
@@ -181,6 +212,7 @@ export async function deploy(args, {
   } finally {
     rmSync(file, { force: true });
     rmSync(output, { force: true });
+    if (withoutVoice) rmSync(assets, { recursive: true, force: true });
   }
 }
 

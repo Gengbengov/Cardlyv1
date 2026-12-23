@@ -5,6 +5,7 @@ import { CodeField, NewPasswordFields, PasswordField, requestCode, validateNewPa
 import type { Challenge } from './auth-fields';
 import type { MailMode } from './model';
 import { api, message } from './data';
+import { passwordKey } from './password-key';
 import { notifySessionChange } from './session-sync';
 import { exampleCards } from './example';
 import { Preview } from './preview';
@@ -17,6 +18,8 @@ const authMessages: Record<string, string> = {
 };
 
 type Mode = 'login' | 'register' | 'reset';
+type PasswordForm = { email: string; code?: FormDataEntryValue | null; challenge?: string } &
+  ({ password: string; name?: FormDataEntryValue | null } | { newPassword: string });
 type AuthProps = { googleEnabled: boolean; mail: MailMode; reload: () => void; invite?: string };
 
 export function AuthPage({ googleEnabled, mail, reload, invite }: AuthProps) {
@@ -56,13 +59,14 @@ export function AuthPage({ googleEnabled, mail, reload, invite }: AuthProps) {
     }
   }
 
-  async function authenticate(path: string, body: unknown) {
+  async function authenticate(path: string, body: PasswordForm) {
     if (busy) return;
     setPending('submit');
     setError('');
     setSuccess('');
     try {
-      await api(path, 'POST', body);
+      const key = await passwordKey(body.email, 'newPassword' in body ? body.newPassword : body.password);
+      await api(path, 'POST', { ...body, passwordKey: key });
       notifySessionChange();
       if (status) history.replaceState(null, '', location.pathname + location.hash);
       if (path === '/auth/reset-password') {
@@ -103,10 +107,10 @@ export function AuthPage({ googleEnabled, mail, reload, invite }: AuthProps) {
     }
     const proof = request ? { code: values.get('code'), challenge: request.challenge } : {};
     if (reset) {
-      void authenticate('/auth/reset-password', { email: address, newPassword: values.get('newPassword'), ...proof });
+      void authenticate('/auth/reset-password', { email: address, newPassword: String(values.get('newPassword') ?? ''), ...proof });
     } else {
       void authenticate(register ? '/auth/register' : '/auth/login', {
-        email: address, password: values.get('password'), ...(register && { name: values.get('name') }), ...proof,
+        email: address, password: String(values.get('password') ?? ''), ...(register && { name: values.get('name') }), ...proof,
       });
     }
   }

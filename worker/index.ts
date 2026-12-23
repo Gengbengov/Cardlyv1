@@ -1,18 +1,23 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import type { Card, DailyStudyCard, DeckSummary, StudyGroup, StudyGroupSummary, StudyResult, TestWordAnswer } from '../src/model';
+import type { Card, DailyStudyCard, DeckSummary, StudyGroup, StudyGroupSummary, StudyResult } from '../src/model';
 import { cardImage, commonsFileFromLink, imageSourceLink } from '../src/card-images';
 import { findImages, imageQuery, resolveImage, WikimediaError } from '../src/commons-images';
-import { a1DailyStudyPath, learningPathApi } from '../src/learning-path-api';
-import { a1Course, courses } from '../src/learning-path-data';
+import { dailyStudyPath, learningPathApi, prerequisite } from '../src/learning-path-api';
+import { bookmarkedTopic, courses } from '../src/learning-path-data';
 import type { Lesson, LessonProgress } from '../src/learning-path-data';
 import { suggestImageScenes } from './image-scenes';
 import { googleImages } from './google-images';
 import { preparePhoto, readPhoto, PhotoError, storePhoto } from './photo-uploads';
 import { cleanUpPhotos } from './photo-cleanup';
-import { randomToken, readJson } from './context';
+import { hashToken, isUuid, randomToken, readJson } from './context';
+import { deckAccess } from './deck-access';
+import { progressRoutes } from './progress';
+import { translationRoutes } from './translations';
+import { deckAnswers, readWordAnswers, saveActivity, schedule, studyReceipt, wordAnswers } from './schedule';
 import type { Env, RequestContext } from './context';
 import { authRoutes } from './auth';
+import { adminRoutes } from './admin';
 import { requireUser } from './sessions';
 
 const app = new Hono<Env>().basePath('/api');
@@ -23,10 +28,6 @@ const latestStudyJoin = `LEFT JOIN study_runs latest ON latest.id = (
   ORDER BY s.completed_at DESC, s.id DESC LIMIT 1
 )`;
 
-const deckAccess = `(d.owner_id = ?1 OR EXISTS (
-  SELECT 1 FROM group_decks gd JOIN group_members gm ON gm.group_id = gd.group_id
-  WHERE gd.deck_id = d.id AND gm.user_id = ?1
-))`;
 const groupAccess = `(g.owner_id = ?1 OR EXISTS (
   SELECT 1 FROM group_members gm WHERE gm.group_id = g.id AND gm.user_id = ?1
 ))`;
@@ -56,18 +57,19 @@ function deckInput(value: unknown) {
   return { title: title.trim(), description: description.trim(), cards: cleanCards, revision, id };
 }
 
-function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
-}
-
 app.use('*', async (c, next) => {
+  const requestId = crypto.randomUUID();
+  c.set('requestId', requestId);
   c.header('Cache-Control', 'no-store');
   c.header('X-Content-Type-Options', 'nosniff');
+  c.header('X-Request-ID', requestId);
   if (!['GET', 'HEAD'].includes(c.req.method)) {
     if (c.req.header('Origin') !== new URL(c.req.url).origin) return c.json({ error: 'Запрос отклонён.' }, 403);
   }
   await next();
 });
+
+app.get('/health', c => c.json({ ok: true }));
 
 app.post('/images/upload', requireUser, async (c) => {
   if (!c.env.IMAGES || !c.env.CARD_PHOTOS) return c.json({ error: 'Хранилище фотографий пока недоступно.' }, 503);
@@ -98,6 +100,9 @@ app.use('*', bodyLimit({ maxSize: 1_200_000, onError: (c) => c.json({ error: 'Н
 app.route('/', authRoutes);
 app.all('/auth/*', (c) => c.notFound());
 app.use('*', requireUser);
+app.route('/admin', adminRoutes);
+app.route('/', progressRoutes);
+app.route('/', translationRoutes);
 
 async function useImageQuota(c: RequestContext, table: 'image_scene_quota' | 'google_image_search_quota' | 'photo_upload_quota') {
   const day = Math.floor(Date.now() / 86_400_000);
@@ -218,11 +223,14 @@ app.get('/decks', async (c) => {
 
 app.get('/decks/:id', async (c) => {
   const row = await c.env.DB.prepare(`SELECT ${deckColumns}, d.cards_json AS cards, d.cards_revision AS cardsRevision,
-    d.owner_id = ?1 AS canEdit FROM decks d ${latestStudyJoin}
+    d.owner_id = ?1 AS canEdit, (SELECT json_group_object(p.term,
+      json_object('dueAt', p.due_at, 'stage', p.stage, 'attempts', p.attempts, 'successes', p.successes))
+      FROM learning_path_word_progress p WHERE p.deck_id = d.id AND p.learner_id = ?1) AS schedule
+    FROM decks d ${latestStudyJoin}
     WHERE d.id = ?2 AND ${deckAccess}`).bind(c.get('userId'), c.req.param('id'))
-    .first<DeckSummary & { cards: string; cardsRevision: number; canEdit: number }>();
+    .first<DeckSummary & { cards: string; cardsRevision: number; canEdit: number; schedule: string }>();
   if (!row) return c.json({ error: 'Набор не найден.' }, 404);
-  return c.json({ ...row, canEdit: Boolean(row.canEdit), cards: JSON.parse(row.cards) as Card[] });
+  return c.json({ ...row, now: Date.now(), schedule: JSON.parse(row.schedule), canEdit: Boolean(row.canEdit), cards: JSON.parse(row.cards) as Card[] });
 });
 
 app.post('/decks', async (c) => {
@@ -299,7 +307,7 @@ app.get('/decks/:id/study', async (c) => {
 });
 
 app.post('/decks/:id/study', async (c) => {
-  const value = await readJson(c) as { id?: unknown; known?: unknown; revision?: unknown; total?: unknown } | null;
+  const value = await readJson(c) as { id?: unknown; known?: unknown; revision?: unknown; total?: unknown; answers?: unknown } | null;
   if (!value || !isUuid(value.id) || typeof value.known !== 'number' || !Number.isInteger(value.known) ||
       value.known < 0 || !Number.isSafeInteger(value.revision)) {
     return c.json({ error: 'Проверьте результат тренировки.' }, 400);
@@ -311,24 +319,47 @@ app.post('/decks/:id/study', async (c) => {
   const db = c.env.DB;
   const id = c.req.param('id');
   const learner = c.get('userId');
-  const result = await db.prepare(`INSERT INTO study_runs (id, deck_id, revision, known, total, completed_at, learner_id)
-    SELECT ?2, d.id, d.cards_revision, ?3, COALESCE(?7, d.card_count), ?4, ?1 FROM decks d
+  const answers = value.answers === undefined ? undefined : deckAnswers(id, value.answers, total, value.known);
+  if (answers === null) return c.json({ error: 'Проверьте ответы на карточки.' }, 400);
+  const now = Date.now();
+  const receipt = crypto.randomUUID();
+  const fingerprint = answers ? await hashToken(JSON.stringify(answers)) : null;
+  const highestIndex = answers ? Math.max(...answers.map(answer => Number(answer.key))) : -1;
+  const insert = db.prepare(`INSERT INTO study_runs
+      (id, deck_id, revision, known, total, completed_at, learner_id, receipt, answer_hash)
+    SELECT ?2, d.id, d.cards_revision, ?3, COALESCE(?7, d.card_count), ?4, ?1, ?8, ?9 FROM decks d
     WHERE d.id = ?5 AND ${deckAccess} AND ?6 BETWEEN d.cards_revision AND d.revision
-    AND d.card_count >= COALESCE(?7, ?3) ON CONFLICT (id) DO NOTHING`)
-    .bind(learner, value.id, value.known, Date.now(), id, value.revision, total ?? null).run();
+    AND d.card_count >= COALESCE(?7, ?3) AND d.card_count > ?10 ON CONFLICT (id) DO NOTHING`)
+    .bind(learner, value.id, value.known, now, id, value.revision, total ?? null, receipt, fingerprint, highestIndex);
+  const [result, updated] = answers ? await db.batch([insert, schedule(db, learner, value.id, receipt, now, answers, 'study_runs')])
+    : [await insert.run()];
   if (!result.meta.changes) {
     const previous = await db.prepare(`SELECT s.id FROM study_runs s JOIN decks d ON d.id = s.deck_id
-      WHERE s.id = ?1 AND d.id = ?2 AND s.learner_id = ?3 AND s.known = ?4
+      WHERE s.learner_id = ?1 AND d.id = ?2 AND s.id = ?3 AND s.known = ?4 AND ${deckAccess}
       AND (s.revision = ?5 OR (s.revision = d.cards_revision AND ?5 BETWEEN d.cards_revision AND d.revision))
-      AND s.total = COALESCE(?6, s.total)`)
-      .bind(value.id, id, learner, value.known, value.revision, total ?? null).first();
+      AND s.total = COALESCE(?6, s.total) AND s.answer_hash IS ?7`)
+      .bind(learner, id, value.id, value.known, value.revision, total ?? null, fingerprint).first();
     if (!previous) {
       const owned = await db.prepare(`SELECT d.id FROM decks d WHERE d.id = ?2 AND ${deckAccess}`).bind(learner, id).first();
       if (!owned) return c.json({ error: 'Набор не найден.' }, 404);
       return c.json({ error: 'Результат не подходит к текущей версии набора.' }, 409);
     }
   }
-  return c.json({ ok: true });
+  return c.json(studyReceipt(now, updated));
+});
+
+// The browser may retain this static content when navigating between lessons.
+// Per-learner scores and schedules are always requested separately.
+app.get(learningPathApi + '/:courseId/content', (c) => {
+  const course = courses.find(({ id }) => id === c.req.param('courseId'));
+  if (!course) return c.json({ error: 'Курс не найден.' }, 404);
+  return c.json(course.content);
+});
+
+app.get(`${learningPathApi}/:courseId/oxford/:topic`, c => {
+  const topic = bookmarkedTopic(c.req.param('courseId'), c.req.param('topic'));
+  if (!topic) return c.json({ error: 'Тема не найдена.' }, 404);
+  return c.json(topic);
 });
 
 app.get(learningPathApi + '/:courseId', async (c) => {
@@ -341,63 +372,44 @@ app.get(learningPathApi + '/:courseId', async (c) => {
   return c.json({ progress: results });
 });
 
-const a1DailyLimit = 5;
-const a1Cards = new Map(a1Course.lessons.flatMap(({ words }) => words.map(([term, definition]) => [term, { term, definition }] as const)));
+const dailyLimit = 5;
+const dailyRoute = dailyStudyPath(':courseId');
 
-app.get(a1DailyStudyPath, async (c) => {
+app.get(dailyRoute, async (c) => {
+  const course = courses.find(({ id }) => id === c.req.param('courseId'));
+  if (!course) return c.json({ error: 'Курс не найден.' }, 404);
   const now = Date.now();
   const { results } = await c.env.DB.prepare(`SELECT term, due_at AS dueAt FROM learning_path_word_progress
-    WHERE learner_id = ? AND course_id = 'a1' ORDER BY due_at, term`)
-    .bind(c.get('userId')).all<{ term: string; dueAt: number }>();
+    WHERE learner_id = ? AND course_id = ? ORDER BY due_at, term`)
+    .bind(c.get('userId'), course.id).all<{ term: string; dueAt: number }>();
 
   const cards: DailyStudyCard[] = [];
   for (const { term, dueAt } of results) {
-    if (dueAt > now || cards.length === a1DailyLimit) break;
-    const card = a1Cards.get(term);
+    if (dueAt > now || cards.length === dailyLimit) break;
+    const card = course.cards.get(term);
     if (card) cards.push({ ...card, isNew: false });
   }
-  if (cards.length < a1DailyLimit) {
+  if (cards.length < dailyLimit) {
     const seen = new Set(results.map(({ term }) => term));
-    for (const card of a1Cards.values()) {
+    for (const card of course.cards.values()) {
       if (seen.has(card.term)) continue;
       cards.push({ ...card, isNew: true });
-      if (cards.length === a1DailyLimit) break;
+      if (cards.length === dailyLimit) break;
     }
   }
   return c.json({ cards });
 });
 
-app.post(a1DailyStudyPath, async (c) => {
+app.post(dailyRoute, async (c) => {
+  const course = courses.find(({ id }) => id === c.req.param('courseId'));
+  if (!course) return c.json({ error: 'Курс не найден.' }, 404);
   const value = await readJson(c) as { id?: unknown; answers?: unknown } | null;
   if (!isUuid(value?.id)) return c.json({ error: 'Проверьте результат занятия.' }, 400);
-  const answers = readWordAnswers(value.answers, a1Cards.keys(), a1DailyLimit);
+  const answers = readWordAnswers(value.answers, course.cards.keys(), dailyLimit);
   if (!answers?.length) return c.json({ error: 'Проверьте ответы на карточки.' }, 400);
 
-  const db = c.env.DB;
-  const learner = c.get('userId');
-  await db.batch([
-    prepareWordProgress(db, learner, a1Course.id, answers, `NOT EXISTS (
-      SELECT 1 FROM learning_path_daily_submissions WHERE learner_id = ?1 AND course_id = ?2 AND id = ?4
-    )`, value.id),
-    db.prepare(`INSERT INTO learning_path_daily_submissions (learner_id, course_id, id)
-      VALUES (?, 'a1', ?) ON CONFLICT DO NOTHING`).bind(learner, value.id),
-  ]);
-  return c.json({ ok: true });
+  return saveActivity(c, { kind: 'daily', id: value.id, answers: wordAnswers(course.id, answers) });
 });
-
-function readWordAnswers(answers: unknown, terms: Iterable<string>, limit: number) {
-  if (!Array.isArray(answers) || answers.length > limit) return null;
-
-  const remainingTerms = new Set(terms);
-  const wordAnswers: TestWordAnswer[] = [];
-  for (const answer of answers) {
-    if (typeof answer?.term !== 'string' || typeof answer.correct !== 'boolean' || !remainingTerms.delete(answer.term)) {
-      return null;
-    }
-    wordAnswers.push({ term: answer.term, correct: answer.correct });
-  }
-  return wordAnswers;
-}
 
 function readLessonTest(value: unknown, lesson: Lesson, known: number) {
   if (!value || typeof value !== 'object') return null;
@@ -414,6 +426,22 @@ function readLessonTest(value: unknown, lesson: Lesson, known: number) {
   }
   return { id, answers: wordAnswers };
 }
+
+app.post(learningPathApi + '/:courseId/:lessonId/practice', async c => {
+  const course = courses.find(({ id }) => id === c.req.param('courseId'));
+  if (!course) return c.json({ error: 'Курс не найден.' }, 404);
+  const index = course.lessons.findIndex(({ id }) => id === c.req.param('lessonId'));
+  const lesson = course.lessons[index];
+  if (!lesson) return c.json({ error: 'Урок не найден.' }, 404);
+  const body = await readJson(c) as { id?: unknown; answers?: unknown } | null;
+  if (!isUuid(body?.id)) return c.json({ error: 'Проверьте результат тренировки.' }, 400);
+  const answers = readWordAnswers(body.answers, lesson.words.map(([term]) => term), lesson.words.length);
+  if (!answers?.length) return c.json({ error: 'Проверьте ответы на карточки.' }, 400);
+  return saveActivity(c, {
+    kind: 'practice', id: body.id, course: course.id, lesson: lesson.id,
+    previous: prerequisite(course.id, course.lessons, index), answers: wordAnswers(course.id, answers),
+  });
+});
 
 app.put(learningPathApi + '/:courseId/:lessonId', async (c) => {
   const courseId = c.req.param('courseId');
@@ -435,50 +463,22 @@ app.put(learningPathApi + '/:courseId/:lessonId', async (c) => {
 
   const db = c.env.DB;
   const learner = c.get('userId');
-  const previousId = course.lessons[index - 1]?.id ?? null;
-  const saveProgress = db.prepare(`INSERT INTO learning_path_progress (learner_id, course_id, lesson_id, best_score)
+  const previousId = prerequisite(course.id, course.lessons, index);
+  if (test) return saveActivity(c, {
+    kind: 'lesson', id: test.id, course: course.id, lesson: lesson.id, previous: previousId,
+    answers: wordAnswers(course.id, test.answers),
+  });
+  // Legacy clients may submit an aggregate score without per-word answers.
+  const result = await db.prepare(`INSERT INTO learning_path_progress (learner_id, course_id, lesson_id, best_score)
     SELECT ?1, ?2, ?3, ?4 WHERE ?5 IS NULL OR EXISTS (
       SELECT 1 FROM learning_path_progress WHERE learner_id = ?1 AND course_id = ?2 AND lesson_id IN (?3, ?5)
     )
     ON CONFLICT (learner_id, course_id, lesson_id) DO UPDATE
     SET best_score = MAX(learning_path_progress.best_score, excluded.best_score)`)
-    .bind(learner, course.id, lesson.id, value.known, previousId);
-
-  const result = test ? (await saveLessonTest(db, saveProgress, learner, course.id, lesson.id, test))[0] : await saveProgress.run();
+    .bind(learner, course.id, lesson.id, value.known, previousId).run();
   if (!result.meta.changes) return c.json({ error: 'Сначала пройдите предыдущий урок.' }, 409);
   return c.json({ ok: true });
 });
-
-function saveLessonTest(db: D1Database, saveProgress: D1PreparedStatement, learner: string, courseId: string, lessonId: string,
-  test: { id: string; answers: TestWordAnswer[] }) {
-  return db.batch([
-    saveProgress,
-    prepareWordProgress(db, learner, courseId, test.answers, `EXISTS (
-      SELECT 1 FROM learning_path_progress WHERE learner_id = ?1 AND course_id = ?2 AND lesson_id = ?4
-    ) AND NOT EXISTS (
-      SELECT 1 FROM learning_path_test_submissions
-      WHERE learner_id = ?1 AND course_id = ?2 AND lesson_id = ?4 AND id = ?5
-    )`, lessonId, test.id),
-    db.prepare(`INSERT INTO learning_path_test_submissions (learner_id, course_id, lesson_id, id)
-      SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (
-        SELECT 1 FROM learning_path_progress WHERE learner_id = ?1 AND course_id = ?2 AND lesson_id = ?3
-      ) ON CONFLICT DO NOTHING`).bind(learner, courseId, lessonId, test.id),
-  ]);
-}
-
-function prepareWordProgress(db: D1Database, learner: string, courseId: string, answers: TestWordAnswer[], condition: string,
-  ...submissionParams: string[]) {
-  const now = Date.now();
-  const day = 86_400_000;
-  const reviews = answers.map(({ term, correct }) => ({
-    term, correct: Number(correct), dueAt: now + (correct ? 3 : 1) * day,
-  }));
-  return db.prepare(`INSERT INTO learning_path_word_progress (learner_id, course_id, term, correct, due_at)
-    SELECT ?1, ?2, json_extract(value, '$.term'), json_extract(value, '$.correct'), json_extract(value, '$.dueAt')
-    FROM json_each(?3) WHERE ${condition}
-    ON CONFLICT (learner_id, course_id, term) DO UPDATE SET correct = excluded.correct, due_at = excluded.due_at`)
-    .bind(learner, courseId, JSON.stringify(reviews), ...submissionParams);
-}
 
 app.get('/groups', async (c) => {
   const { results } = await c.env.DB.prepare(`SELECT g.id, g.name, g.owner_id = ?1 AS isOwner
@@ -531,10 +531,10 @@ app.get('/groups/:id', async (c) => {
     db.prepare(`SELECT g.id, g.name, g.owner_id = ?1 AS isOwner,
       CASE WHEN g.owner_id = ?1 THEN g.invite_token END AS inviteToken
       FROM study_groups g WHERE g.id = ?2 AND ${groupAccess}`).bind(user, groupId),
-    db.prepare(`SELECT u.name AS memberName, 1 AS isOwner, NULL AS membershipId
+    db.prepare(`SELECT COALESCE(u.display_name, u.name) AS memberName, 1 AS isOwner, NULL AS membershipId
       FROM study_groups g JOIN users u ON u.id = g.owner_id WHERE g.id = ?2 AND ${groupAccess}
       UNION ALL
-      SELECT u.name, 0 AS isOwner, CASE WHEN g.owner_id = ?1 THEN gm.membership_id END
+      SELECT COALESCE(u.display_name, u.name), 0 AS isOwner, CASE WHEN g.owner_id = ?1 THEN gm.membership_id END
       FROM study_groups g JOIN group_members gm ON gm.group_id = g.id
       JOIN users u ON u.id = gm.user_id WHERE g.id = ?2 AND ${groupAccess}
       ORDER BY isOwner DESC, memberName`).bind(user, groupId),
@@ -620,8 +620,8 @@ app.onError((error, c) => {
   if (error.message.includes('cardly_photo_unavailable')) {
     return c.json({ error: 'Одно из фото недоступно в вашем аккаунте. Замените его или уберите с карточки.' }, 400);
   }
-  console.error(error.name);
-  return c.json({ error: 'Сервис временно недоступен. Попробуйте ещё раз.' }, 500);
+  console.error('Cardly request failed', { requestId: c.get('requestId'), error: error.name });
+  return c.json({ error: 'Сервис временно недоступен. Попробуйте ещё раз.', requestId: c.get('requestId') }, 500);
 });
 
 async function scheduled(controller: ScheduledController, env: Env['Bindings']) {

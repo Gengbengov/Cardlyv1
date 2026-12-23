@@ -1,6 +1,6 @@
 import type { Card, TestWordAnswer } from './model';
 
-export type ActivityCard = Card & { isNew?: boolean; acceptedTerms?: string[] };
+export type ActivityCard = Card & { isNew?: boolean; acceptedTerms?: string[]; index?: number; review?: { label: string; days: number } };
 export type Attempt = { card: ActivityCard; correct: boolean; response?: string };
 export type ActivityResult = {
   wordAnswers: TestWordAnswer[];
@@ -37,8 +37,12 @@ export function withAlternativeTerms(cards: ActivityCard[]) {
   });
 }
 
-export function summarize(attempts: Attempt[]): ActivityResult {
-  const wordAnswers = attempts.map(({ card, correct }) => ({ term: card.term, correct }));
+export function summarize(responses: (Attempt | null)[]): ActivityResult {
+  // Only a skipped, unavailable recording is null. "I don't know" is an attempt.
+  const attempts = responses.filter(response => response !== null);
+  const wordAnswers = attempts.map(({ card, correct }) => ({
+    term: card.term, correct, ...(card.index !== undefined && { index: card.index }),
+  }));
   const missed = attempts.filter(({ correct }) => !correct);
   return {
     wordAnswers,

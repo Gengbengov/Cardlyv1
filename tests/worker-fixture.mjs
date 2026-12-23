@@ -29,7 +29,7 @@ export async function workerApp(t, beforeMigration) {
         // SQLite treats numbered parameters as named, D1 binds them in order.
         const args = sql.includes('?1') ? [Object.fromEntries(values.map((v, i) => [i + 1, v]))] : values;
         return {
-          execute: () => /^\s*SELECT\b/i.test(sql) ? { results: statement.all(...args) } : { meta: statement.run(...args) },
+          execute: () => /^\s*SELECT\b|\bRETURNING\b/i.test(sql) ? { results: statement.all(...args) } : { meta: statement.run(...args) },
           first: () => statement.get(...args),
           run: () => ({ meta: statement.run(...args) }),
           all: () => ({ results: statement.all(...args) }),

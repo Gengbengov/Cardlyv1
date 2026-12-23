@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 260" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#5262db"/><stop offset=".34" stop-color="#8a86ed"/>
+      <stop offset=".62" stop-color="#f5a4af"/><stop offset=".83" stop-color="#ffcf91"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#fff2b0" stop-opacity=".9"/><stop offset="1" stop-color="#ffb57e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="river" x2="0" y2="1">
+      <stop stop-color="#9898e7"/><stop offset="1" stop-color="#485ac9"/>
+    </linearGradient>
+    <linearGradient id="stone" x2="0" y2="1">
+      <stop stop-color="#ffde83"/><stop offset="1" stop-color="#fd9671"/>
+    </linearGradient>
+    <pattern id="windows" width="11" height="21" patternUnits="userSpaceOnUse" y="4">
+      <path fill="#ffb276" d="M0 0h11v2H0zM5 5q3 1 3 5v7H2v-7q0-4 3-5"/>
+      <path stroke="#d0666a" d="M5 6v11M1 10h7"/>
+    </pattern>
+    <path id="spark" d="M0-5 1.3-1.3 5 0 1.3 1.3 0 5-1.3 1.3-5 0-1.3-1.3Z" fill="#fffac6"/>
+    <path id="roof" d="M-9 0-8-9-5-12 0-31 5-12 8-9 9 0Z" fill="#333a80"/>
+    <g id="turret">
+      <path fill="#b35b76" d="M-8 0H8v61H-8z"/>
+      <path fill="#ff9d69" d="M-8 0H0v61H-8z"/>
+      <path stroke="#593f7a" stroke-width="2.6" d="M-5 7v12m4-12v12M4 7v12M-5 25v13m4-13v13M4 25v13"/>
+      <path stroke="#4c417f" stroke-width="3" d="M-10 0h20M-10 21h20"/>
+      <use href="#roof"/>
+      <path stroke="#ffc479" d="M0-31v-4"/>
+    </g>
+    <g id="spoke">
+      <path d="M0 0 -8-69M0 0 8-69" stroke="#ffe4cd" stroke-width=".95"/>
+      <rect x="-5" y="-74" width="10" height="7" rx="3.5" fill="#444599" stroke="#fff4e5" stroke-width="1.6"/>
+    </g>
+    <g id="quarter">
+      <use href="#spoke"/><use href="#spoke" transform="rotate(15)"/><use href="#spoke" transform="rotate(30)"/>
+      <use href="#spoke" transform="rotate(45)"/><use href="#spoke" transform="rotate(60)"/><use href="#spoke" transform="rotate(75)"/>
+    </g>
+    <g id="lamp">
+      <path stroke="#192754" stroke-width="3" d="M0 0v-46"/>
+      <path d="M-3 0v-8h6v8M-4-38h8v-3h-8M-8-54l6-4v-3h4v3l6 4v2H-8Z" fill="#192754"/>
+      <path fill="#ffe398" stroke="#192754" stroke-width="2.5" d="M-6-53H6L4-41H-4Z"/>
+      <path d="M0-46v-5" stroke="white" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <g id="bushes">
+      <path fill="#304581" d="M0 0v-16a14 14 0 0 1 18-16 21 21 0 0 1 41-4 15 15 0 0 1 26 9 16 16 0 0 1 20 9c13-13 27 0 27 18Z"/>
+      <path fill="#1a2b60" d="M-2 0v-7c5-12 14-13 23-10a15 15 0 0 1 28-5 23 23 0 0 1 42 8c13-8 28 4 28 14Z"/>
+    </g>
+    <g id="bus-window">
+      <rect width="13" height="12" rx="2" fill="#292f67"/>
+      <path d="M1 2a1 1 0 0 1 1-1h9l-5 9H1Z" fill="#505890"/>
+      <path stroke="#ffce79" stroke-width="2" d="M1 2H12"/>
+    </g>
+    <g id="wheel">
+      <circle r="7.4" fill="#182344"/><circle r="3.8" fill="#848cbb"/><circle r="2.2" fill="#303961"/>
+    </g>
+    <path id="tick" stroke="#483073" stroke-width="1.7" d="M0-12v3M0 9v3"/>
+    <path id="starling" d="M-7-2Q-2-2 0 2Q2-3 8-3" stroke="#353980" stroke-width="1.8" stroke-linecap="round"/>
+  </defs>
+
+  <path fill="url(#sky)" d="M0 0h660v260H0z"/>
+  <ellipse cx="399" cy="164" rx="215" ry="135" fill="url(#glow)"/>
+  <circle cx="403" cy="149" r="54" fill="#ffda94" opacity=".6"/>
+  <circle cx="403" cy="149" r="43" fill="#fff1bd"/>
+  <g fill="#ffe1d0">
+    <path opacity=".5" d="M285 78q10-11 29-8 9-16 25-10 14-18 33-6 9 4 13 13 24-3 35 11Z"/>
+    <path opacity=".7" d="M529 96q8-8 20-7 6-11 20-10 6-15 23-15c15 0 21 8 26 18 13-3 24 2 31 14Z"/>
+    <path opacity=".45" d="M62 134q13-9 25-7a28 28 0 0 1 50-2q17-4 28 9Zm287 8q19-9 32-7 8-11 25 0 19-3 31 7Z"/>
+  </g>
+  <path d="M313 85h37m12 0h8m209 18h42m-53 0h-8m-401 36h35m-44 0h-7m197-25h24m-10-24h39m-5 60h63" stroke="#ffe3bf" stroke-width="2" opacity=".7" stroke-linecap="round"/>
+  <g fill="#fffad5">
+    <use href="#spark" x="154" y="33"/><use href="#spark" x="309" y="22"/><use href="#spark" x="432" y="52"/>
+    <use href="#spark" x="582" y="28"/><use href="#spark" x="639" y="67"/><use href="#spark" x="118" y="96"/>
+    <circle cx="61" cy="54" r="2"/><circle cx="265" cy="33" r="1.8"/><circle cx="326" cy="39" r="1.2"/>
+    <circle cx="391" cy="15" r="1.2"/><circle cx="403" cy="39" r="2"/><circle cx="551" cy="48" r="1.8"/>
+    <circle cx="537" cy="75" r="1.1"/><circle cx="625" cy="19" r="1.6"/><circle cx="198" cy="101" r="2"/>
+  </g>
+  <path d="M0 99c77 5 55-71 112-44 35 16 29 38 11 30-29-13 17-70 94-34" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 7" opacity=".9"/>
+  <g transform="translate(206 54) rotate(-18)">
+    <path fill="#ffe285" d="M0-8 53-15 24 18 16 3Z"/>
+    <path fill="#ff994a" d="m16 3 37-18-31 22-6 9Z"/>
+    <path fill="#fff8da" d="m0-8 53-7L16 3Zm22 15 31-22-23 35Z"/>
+    <path fill="#d57841" d="m16 16 6-9 2 4Z"/>
+  </g>
+  <use href="#starling" x="366" y="96"/><use href="#starling" transform="translate(381 89) scale(.65)"/>
+  <use href="#starling" x="552" y="118"/><use href="#starling" transform="translate(569 109) scale(.7)"/>
+
+  <!-- South Bank and the London Eye -->
+  <path d="M34 211v-42h15v-17h21v20h21v-14h20v-21h13v21h17v15h31v-24h23v-7h16v40h19v-31h15v-17h21v36h35v-12h17v-9h16v33h21v-11h11v-14h31v12h25v-35h19v16h18v-5h40v-25h24v19h33v18h34v-37h37v26h23v65Z" fill="#7966b3" opacity=".62"/>
+  <path fill="#514b9a" d="M0 216v-33h114v-9l15-10 15 10v10h16v-26h-4l10-12 2-16 3 16 9 12h-4v31h14v-10h21v-20h13v-6h8v6h13v18h13v-9h19v9h12v-5h40v12h13v-6h64v36Z"/>
+  <g transform="translate(249 146)">
+    <g stroke="#f8cdbe">
+      <circle r="70" stroke-width="4"/><circle r="65" stroke-width="2"/>
+    </g>
+    <use href="#quarter"/><use href="#quarter" transform="rotate(90)"/>
+    <use href="#quarter" transform="rotate(180)"/><use href="#quarter" transform="rotate(270)"/>
+    <path d="M220 219 249 146 273 221" transform="translate(-249 -146)" stroke="#fff4df" stroke-width="6"/>
+    <path d="M-29 74 0 0 24 75" stroke="#8a75bf" stroke-width="2"/>
+    <circle r="7.5" fill="#fff1d2"/><circle r="4.8" fill="#5c529d"/>
+  </g>
+
+  <!-- The Palace of Westminster -->
+  <path fill="#554080" d="M355 209v-32h21v-16h26v-13h11v-9h18v6h37v-9h27v-7h37v12h26v-15h44v5h58v78Z"/>
+  <path fill="url(#windows)" d="M356 207v-28h48v-21h60v50Zm149-74h155v70H505Z"/>
+  <path fill="#634282" d="m501 132 15-15h66l14 15M415 157l7-14h62v14"/>
+  <path d="M413 155h59m39-21h149m-158 23h149" stroke="#f58e69" stroke-width="3"/>
+  <use href="#turret" transform="translate(390 169) scale(.76)"/>
+  <use href="#turret" transform="translate(433 145) scale(.85)"/>
+  <use href="#turret" transform="translate(460 147) scale(.6)"/>
+  <use href="#turret" transform="translate(538 132) scale(.8)"/>
+  <use href="#turret" transform="translate(583 130) scale(.74)"/>
+  <use href="#turret" transform="translate(630 121) scale(1.33)"/>
+  <path d="M623 86v-8m12 8v-8" stroke="#393267" stroke-width="2"/>
+  <g transform="translate(493 0)">
+    <path fill="#bd5c64" d="M-24 89h48v124h-48z"/>
+    <path fill="url(#stone)" d="M-24 89h39v124h-39z"/>
+    <path fill="#d77561" d="M-20 117h30v93h-30z"/>
+    <path stroke="#ffdc7d" stroke-width="3" d="M-20 105v92m6-82v76m6-76v76m6-76v76m6-76v76m6-76v76"/>
+    <path stroke="#653d70" stroke-width="2" d="M18 111v86m4-86v86"/>
+    <path fill="#ff915c" d="M-26 111h52v6h-52zm0 38h52v4h-52zm0 33h52v4h-52z"/>
+    <path fill="#452e61" d="M-25 76h50v36h-50z"/>
+    <path fill="#f69757" d="M-25 76h41v36h-41z"/>
+    <path fill="#ffe28b" d="M-22 77h35v34h-35z"/>
+    <circle cx="-4.5" cy="94" r="16.2" fill="#fff9dd" stroke="#4b3471" stroke-width="2.5"/>
+    <g transform="translate(-4.5 94)">
+      <use href="#tick"/><use href="#tick" transform="rotate(30)"/><use href="#tick" transform="rotate(60)"/>
+      <use href="#tick" transform="rotate(90)"/><use href="#tick" transform="rotate(120)"/><use href="#tick" transform="rotate(150)"/>
+      <path d="M-6-4 0 0 6-8" stroke="#282658" stroke-width="2.3" stroke-linecap="round"/>
+      <circle r="2" fill="#292965"/>
+    </g>
+    <ellipse cx="21" cy="94" rx="3.5" ry="14" fill="#ffc274"/>
+    <path fill="#373169" d="M-28 73h56v4h-56zm2-16 14-16v-8h24v8l14 16Z"/>
+    <path fill="#46599c" d="m-23 57 11-16V31H4v10l8 16Z"/>
+    <path fill="#212a5e" d="m-13 33 10-15L0 5l3 13 10 15Z"/>
+    <path d="M0 6v12l-11 15" stroke="#ffdc7d" stroke-width="1.7"/>
+    <path fill="#ffc86b" d="M-26 57h52v16h-52zM-13 31h26v3h-26zm0 8h26v2h-26z"/>
+    <path d="M-22 59v11m6-11v11m6-11v11m6-11v11m6-11v11m6-11v11m6-11v11m5-11v11m4-11v11" stroke="#473571" stroke-width="3"/>
+    <path d="M-26 73V48l4 25m35 0V48l4 25m9 0V48l-3 25" fill="#ffaf63"/>
+    <path d="M-26 112h52M-26 117h52M-26 73h52M-26 148h52" stroke="#624072" stroke-width="2"/>
+    <path d="M-26 110h41m-41-52h40" stroke="#ffeb9f" stroke-width="2"/>
+    <circle cy="6" r="2.1" fill="#ffe993"/>
+  </g>
+  <use href="#bushes" transform="translate(487 213) scale(1.1)"/>
+  <use href="#bushes" transform="translate(567 210) scale(1.5)"/>
+  <use href="#bushes" transform="translate(116 217) scale(.63)"/>
+  <use href="#bushes" transform="translate(280 213) scale(.55)"/>
+  <path fill="url(#river)" d="M0 214h660v46H0z"/>
+  <g stroke-linecap="round">
+    <path d="M201 228h83m82 0h66m63 3h103m-258 12h78m48-5h85m-339 9h63m290 4h35" stroke="#b6b8f6" stroke-width="3"/>
+    <path d="M367 232h27m-12 6h43m-36 11h20m-9 8h13m67-25h31m-22 11h14m-10 9h7m-290-14h47m-25 13h13" stroke="#ffc092" stroke-width="3"/>
+  </g>
+  <!-- Bridge and a double-decker -->
+  <path stroke="#222a61" stroke-width="8" d="M113 259c4-47 151-47 158 0m6 0c10-47 154-47 164 0m6 0c10-47 154-47 164 0m6 0c2-23 23-32 59-32"/>
+  <path fill="#232960" d="M0 212h660v15H0zM266 225h16v33h-16zm170 0h16v33h-16zm170 0h16v33h-16z"/>
+  <path stroke="#485192" stroke-width="3" d="M0 216h660"/>
+  <path stroke="#ffc26f" stroke-width="2" stroke-dasharray="4 7" d="M0 222h660"/>
+  <use href="#lamp" transform="translate(278 212) scale(.94)"/>
+  <use href="#lamp" transform="translate(603 212) scale(1.3)"/>
+  <g transform="translate(324 157)">
+    <path d="M0 49V11Q0 0 12 0h82q9 0 9 9v40Z" fill="#b42846"/>
+    <path d="M0 46V11Q0 0 12 0h65q8 0 8 10v36Z" fill="#f94742"/>
+    <path d="M4 7Q5 2 13 2h64q5 0 6 5Z" fill="#ff7260"/>
+    <g transform="translate(5 9)">
+      <use href="#bus-window"/><use href="#bus-window" x="16"/><use href="#bus-window" x="32"/>
+      <use href="#bus-window" x="48"/><use href="#bus-window" x="64"/>
+    </g>
+    <rect x="88" y="9" width="12" height="12" rx="2" fill="#2d305f"/>
+    <path stroke="#ffc971" stroke-width="2" d="M89 11h10"/>
+    <path fill="#fff3d6" d="M4 24h78v5H4z"/>
+    <use href="#bus-window" x="21" y="31"/><use href="#bus-window" x="37" y="31"/>
+    <use href="#bus-window" x="53" y="31"/>
+    <path fill="#2c2c5a" d="M5 33q0-2 2-2h9v16H5zm64-2h13v16H69zm19-2h12v13H88z"/>
+    <path stroke="#ffac6d" d="M10 31v16m65-15v15"/>
+    <path stroke="#ffedbe" stroke-width="3" d="M88 45h4m5 0h4"/>
+    <path stroke="#162351" stroke-width="3" d="M0 49h104"/>
+    <use href="#wheel" x="20" y="48"/><use href="#wheel" x="67" y="48"/><use href="#wheel" x="91" y="48"/>
+  </g>
+</svg>

@@ -1,12 +1,15 @@
+import { isVoiceLibrary } from '../src/voice-files.mjs';
 import { Hono } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import type { AccountDetails, Session } from '../src/model';
-import { digest, loopbackHost, randomToken, readJson, throttle } from './context';
+import { avatars, dailyGoals } from '../src/profile-settings';
+import type { Learner } from '../src/profile-settings';
+import { digest, randomToken, readJson, throttle } from './context';
 import type { Env, RequestContext } from './context';
 import { checkCode, issueCode, mailMode, validCode } from './email-codes';
-import { clearLoginLimit, hashPassword, readCredentials, readEmail, readPassword, strongPassword, validName, verifyPassword } from './password-auth';
-import { accountScope, cookieOptions, logout, readSession, requireUser, retiredAccountId, startSession } from './sessions';
+import { clearLoginLimit, hashPassword, readCredentials, readEmail, readPassword, readPasswordKey, strongPassword, validName, verifyPassword } from './password-auth';
+import { accountScope, cookieOptions, isAdmin, logout, readSession, requireUser, retiredAccountId, secureTransport, startSession } from './sessions';
 
 const app = new Hono<Env>();
 export { app as authRoutes };
@@ -17,14 +20,6 @@ const loginFailed = 'Неверная почта или пароль.';
 
 function configured(c: RequestContext) {
   return Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET);
-}
-
-async function secureTransport(c: RequestContext, next: () => Promise<void>) {
-  const url = new URL(c.req.url);
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopbackHost(url.hostname))) {
-    return c.json({ error: 'Для входа откройте Cardly по HTTPS.' }, 403);
-  }
-  await next();
 }
 
 const passwordBodyLimit = bodyLimit({
@@ -42,6 +37,9 @@ app.get('/session', async (c) => {
   const mail = mailMode(c);
   const verificationPending = Boolean(account?.hasPassword && account.verifiedAt === null && (mail === 'local' || mail === 'email'));
   return c.json({ user, draftScope, mail, verificationPending, googleEnabled: configured(c),
+    ...(account && { profile: { avatar: account.avatar, dailyGoal: account.dailyGoal, registeredAt: account.registeredAt } }),
+    ...(isAdmin(c, draftScope) && { isAdmin: true }),
+    voiceLibrary: isVoiceLibrary(c.env.CARDLY_VOICE) ? c.env.CARDLY_VOICE : null,
     photoUploads: Boolean(user && c.env.IMAGES && c.env.CARD_PHOTOS),
     imageAI: Boolean(user && c.env.OPENAI_API_KEY), googleImages: Boolean(user && c.env.SERPAPI_KEY) } satisfies Session);
 });
@@ -68,13 +66,13 @@ app.post('/auth/register', async (c) => {
   const denied = await throttle(c, 'register', email);
   if (denied) return denied;
   const id = 'password-' + crypto.randomUUID();
-  const encoded = await hashPassword(password);
-  const insert = db.prepare(`INSERT INTO users (id, email, name, password_hash, email_verified_at)
-    SELECT ?, ?, ?, ?, ? WHERE ${proof ? 'EXISTS (SELECT 1 FROM auth_codes WHERE ' + validCode + ')' : '1'}
-    ON CONFLICT DO NOTHING`).bind(id, email, name, encoded, proof ? Date.now() : null, ...(proof?.params() ?? []));
-  const [created] = await db.batch(proof ? [insert, proof.consume] : [insert]);
-  if (!created.meta.changes) return c.json({ error: 'Не удалось создать аккаунт. Попробуйте войти или запросить новый код.' }, 409);
-  if (!await startSession(c, id, encoded)) return c.json({ error: 'Аккаунт создан. Войдите ещё раз.' }, 409);
+  const encoded = await hashPassword(password, credentials.passwordKey);
+  const now = Date.now();
+  const insert = db.prepare(`INSERT INTO users (id, email, name, password_hash, email_verified_at, registered_at)
+    SELECT ?, ?, ?, ?, ?, ? WHERE ${proof ? 'EXISTS (SELECT 1 FROM auth_codes WHERE ' + validCode + ')' : '1'}
+    ON CONFLICT DO NOTHING`).bind(id, email, name, encoded, proof ? now : null, now, ...(proof?.params() ?? []));
+  const created = await startSession(c, id, encoded, proof ? [insert, proof.consume] : [insert]);
+  if (!created) return c.json({ error: 'Не удалось создать аккаунт. Попробуйте войти или запросить новый код.' }, 409);
   return c.json({ ok: true }, 201);
 });
 
@@ -86,7 +84,7 @@ app.post('/auth/login', async (c) => {
   if (denied) return denied;
   const account = await c.env.DB.prepare(`SELECT id, password_hash FROM users
     WHERE email = ? COLLATE NOCASE AND password_hash IS NOT NULL`).bind(email).first<{ id: string; password_hash: string }>();
-  const valid = await verifyPassword(password, account?.password_hash ?? null);
+  const valid = await verifyPassword(password, account?.password_hash ?? null, credentials.passwordKey);
   if (!account || !valid || !await startSession(c, account.id, account.password_hash)) {
     return c.json({ error: loginFailed }, 401);
   }
@@ -94,15 +92,17 @@ app.post('/auth/login', async (c) => {
 });
 
 app.post('/auth/reset-password', async (c) => {
-  const body = await readJson(c) as { email?: unknown; newPassword?: unknown } | null;
+  const body = await readJson(c) as { email?: unknown; newPassword?: unknown; passwordKey?: unknown } | null;
   const email = readEmail(body?.email);
   const password = readPassword(body?.newPassword);
+  const key = readPasswordKey(body?.passwordKey);
+  if (key === null) return c.json({ error: 'Обновите страницу и повторите сброс пароля.' }, 400);
   if (!email) return c.json({ error: 'Проверьте адрес почты.' }, 400);
   if (!password || !strongPassword(password, email)) return c.json({ error: passwordHint }, 400);
   const db = c.env.DB;
   const proof = await checkCode(db, 'reset', email, body);
   if (!proof?.userId) return c.json({ error: invalidCode }, 400);
-  const encoded = await hashPassword(password);
+  const encoded = await hashPassword(password, key);
   const clearLimit = await clearLoginLimit(db, email, proof.userId, encoded);
   const [updated] = await db.batch([
     db.prepare(`UPDATE users SET password_hash = ?
@@ -128,6 +128,31 @@ app.get('/account', async (c) => {
     provider, emailVerified: provider === 'google' || user.verifiedAt !== null,
     sessions: results.map((session) => ({ ...session, current: Boolean(session.current) })),
   } satisfies AccountDetails);
+});
+
+app.patch('/account/profile', async (c) => {
+  const body = await readJson(c);
+  if (!body || typeof body !== 'object' || !Object.keys(body).length ||
+      Object.keys(body).some(key => !['name', 'avatar', 'dailyGoal'].includes(key))) {
+    return c.json({ error: 'Проверьте настройки профиля.' }, 400);
+  }
+  const { name, avatar, dailyGoal } = body as Record<string, unknown>;
+  const displayName = typeof name === 'string' ? name.trim().normalize('NFC') : '';
+  if (name !== undefined && !validName(displayName)) return c.json({ error: 'Введите имя длиной до 80 символов.' }, 400);
+  if (avatar !== undefined && (typeof avatar !== 'string' || !Object.hasOwn(avatars, avatar))) {
+    return c.json({ error: 'Выберите аватар из списка.' }, 400);
+  }
+  if (dailyGoal !== undefined && (typeof dailyGoal !== 'number' || !dailyGoals.includes(dailyGoal))) {
+    return c.json({ error: 'Выберите дневную цель из списка.' }, 400);
+  }
+  // Update only the submitted fields so editing the daily goal in a second
+  // tab cannot undo a name or avatar change.
+  const saved = await c.env.DB.prepare(`UPDATE users SET display_name = COALESCE(?2, display_name),
+    avatar = COALESCE(?3, avatar), daily_goal = COALESCE(?4, daily_goal)
+    WHERE id = ?1 RETURNING COALESCE(display_name, name) AS name, avatar, daily_goal AS dailyGoal, registered_at AS registeredAt`)
+    .bind(c.get('userId'), displayName || null, avatar ?? null, dailyGoal ?? null).first<Learner>();
+  if (!saved) return c.json({ error: 'Войдите в аккаунт.' }, 401);
+  return c.json(saved);
 });
 
 app.delete('/account/sessions/:id', async (c) => {
@@ -164,7 +189,12 @@ app.post('/account/verify-email', async (c) => {
 app.post('/account/password', async (c) => {
   const user = c.get('account');
   if (!user.hasPassword) return c.json({ error: 'Этот аккаунт не использует пароль Cardly.' }, 403);
-  const body = await readJson(c) as { currentPassword?: unknown; newPassword?: unknown } | null;
+  const body = await readJson(c) as Record<string, unknown> | null;
+  const key = readPasswordKey(body?.passwordKey);
+  const currentKey = readPasswordKey(body?.currentPasswordKey);
+  if (key === null || currentKey === null || Boolean(key) !== Boolean(currentKey)) {
+    return c.json({ error: 'Обновите страницу и повторите смену пароля.' }, 400);
+  }
   const current = readPassword(body?.currentPassword);
   const password = readPassword(body?.newPassword);
   if (!current) return c.json({ error: 'Введите текущий пароль.' }, 400);
@@ -174,12 +204,12 @@ app.post('/account/password', async (c) => {
   if (denied) return denied;
   const db = c.env.DB;
   const account = await db.prepare('SELECT password_hash FROM users WHERE id = ?').bind(user.id).first<{ password_hash: string }>();
-  if (!account || !await verifyPassword(current, account.password_hash)) return c.json({ error: 'Неверный текущий пароль.' }, 400);
-  const encoded = await hashPassword(password);
+  if (!account || !await verifyPassword(current, account.password_hash, currentKey)) return c.json({ error: 'Неверный текущий пароль.' }, 400);
+  const encoded = await hashPassword(password, key);
   const update = db.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?
     AND EXISTS (SELECT 1 FROM sessions WHERE user_id = users.id AND token_hash = ? AND expires_at > ?)`)
     .bind(encoded, user.id, account.password_hash, user.sessionHash, Date.now());
-  if (!await startSession(c, user.id, encoded, update)) return c.json({ error: 'Войдите в аккаунт заново.' }, 401);
+  if (!await startSession(c, user.id, encoded, [update])) return c.json({ error: 'Войдите в аккаунт заново.' }, 401);
   return c.json({ ok: true });
 });
 
@@ -251,8 +281,8 @@ app.get('/auth/google/callback', async (c) => {
 
     const db = c.env.DB;
     if (mode === 'register') {
-      await db.prepare('INSERT INTO users (id, email, name) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING')
-        .bind(profile.sub, profile.email, profile.name || profile.email).run();
+      await db.prepare('INSERT INTO users (id, email, name, registered_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING')
+        .bind(profile.sub, profile.email, profile.name || profile.email, Date.now()).run();
     }
     // The provider subject is stable even if the user changes their Google address.
     await db.prepare(`UPDATE users SET email = ?, name = ? WHERE id = ? AND password_hash IS NULL

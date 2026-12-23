@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Голос Heart · Cardly</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f5f7fc;color:#19213d;font:16px/1.55 system-ui,sans-serif;margin:0 auto;max-width:750px;padding:0 18px 36px}
+header,header b,#choices,.player{display:flex;align-items:center;gap:12px}
+header{border-bottom:1px solid #d4ddf0;padding:24px 0;justify-content:space-between}
+header b{font-size:24px;letter-spacing:-1px}
+header span{text-align:right;font-size:14px;color:#526384}
+img{width:36px}
+h1{font-size:clamp(1.9rem,6vw,2.7rem);line-height:1.1;letter-spacing:-.035em;margin:1.1em 0 .4em}
+p,footer{color:#4b5b7c;margin:0 0 22px}
+article{background:white;border:1px solid #d4ddf0;border-radius:17px;overflow:hidden}
+#select{padding:20px 22px 24px;background:#fff0b6;border-bottom:1px solid #e2ce88}
+#word{display:block;font:clamp(2.25rem,8vw,3.8rem)/1.2 Georgia,serif;margin-bottom:19px}
+#choices{gap:7px;flex-wrap:wrap}
+button{font:inherit;background:#fff9e5;color:inherit;border:1px solid #d7be80;cursor:pointer;border-radius:25px;padding:8px 14px}
+button[aria-pressed=true]{color:#fff;background:#26346b;border-color:#26346b}
+:focus-visible{outline:3px solid #3246c8;outline-offset:3px}
+.player{padding:20px 22px;flex-wrap:wrap;gap:16px}
+.player b{flex:1 0 90px}
+audio{width:100%;min-width:0;flex:4 1 300px}
+footer{font-size:.91rem;margin:20px 0}
+#status{color:#982633;margin:12px 0}
+</style>
+<header><b><img alt="" src="cardly.svg">Cardly</b><span>Американский английский</span></header>
+<main>
+<h1>Как звучит Heart</h1>
+<p>Нажмите на английское слово, чтобы услышать его. В плеере можно повторить запись или изменить скорость.</p>
+<article>
+  <div id="select">
+    <strong id="word" lang="en-US" aria-live="polite"></strong>
+    <div id="choices" lang="en-US" role="group" aria-label="Выберите слово"></div>
+  </div>
+  <div class="player"><b lang="en-US">Kokoro Heart</b><audio controls preload="none" aria-label="Слушать Heart"></audio></div>
+</article>
+<div id="status" role="status"></div>
+<footer>Все восемь записей встроены в страницу. Можно слушать без интернета.</footer>
+</main>
+<script>
+const recordings = /* recordings */ null;
+const player = document.querySelector('audio');
+const display = document.getElementById('word');
+const choices = document.getElementById('choices');
+const message = document.getElementById('status');
+function select(word, play) {
+  message.textContent = '';
+  display.textContent = word;
+  for (const button of choices.children) button.setAttribute('aria-pressed', String(button.textContent === word));
+  player.src = recordings[word];
+  if (play) player.play().catch(error => {
+    if (error.name !== 'AbortError') message.textContent = 'Нажмите кнопку воспроизведения в плеере.';
+  });
+}
+if (recordings) {
+  for (const word of Object.keys(recordings)) {
+    const button = document.createElement('button');
+    button.textContent = word;
+    button.onclick = () => select(word, true);
+    choices.append(button);
+  }
+  select(Object.keys(recordings)[0], false);
+} else message.textContent = 'Откройте страницу из папки release после команды npm run voice:preview.';
+</script>
+</html>

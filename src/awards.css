@@ -1,0 +1,22 @@
+.badge-art {
+  position: relative;
+  width: min(95%, clamp(4.5rem, 8.5cqw, 5.8rem));
+  display: block;
+  aspect-ratio: 1;
+}
+.badge-art > svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 3px 1px #213a821c); }
+.badge-art[data-locked="true"] > svg { filter: saturate(.6) opacity(.67); }
+.badge-art > span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: 0;
+  bottom: .05rem;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: #5a6582;
+  color: white;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.badge-art .icon { width: .83rem; height: .83rem; stroke-width: 2.2; }

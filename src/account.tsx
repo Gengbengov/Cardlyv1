@@ -5,7 +5,12 @@ import type { Challenge } from './auth-fields';
 import { Icon, Notice } from './components';
 import { ConfirmAction } from './confirm-action';
 import { api, message, useResource } from './data';
+import { passwordKey } from './password-key';
 import type { AccountDetails, DeviceSession, MailMode, User } from './model';
+import { avatarSrc } from './profile-settings';
+import type { Avatar } from './profile-settings';
+import { speechRates } from './speech';
+import { SpokenText, useSpeechOptions } from './speech-controls';
 import './account.css';
 
 type Saved = (text: string) => void;
@@ -13,7 +18,9 @@ type Saved = (text: string) => void;
 const providers = { password: 'Почта и пароль', google: 'Google' };
 const date = new Intl.DateTimeFormat('ru', { dateStyle: 'medium', timeStyle: 'short' });
 
-export default function Account({ user, mail, onVerified }: { user: User; mail: MailMode; onVerified: () => void }) {
+export default function Account({ user, avatar = 'fox', mail, scope, isAdmin, onVerified }: {
+  user: User; avatar?: Avatar; mail: MailMode; scope: string | null; isAdmin?: boolean; onVerified: () => void;
+}) {
   const { result, reload } = useResource<AccountDetails>('/account');
   const [success, setSuccess] = useState('');
   function saved(text: string) {
@@ -22,16 +29,20 @@ export default function Account({ user, mail, onVerified }: { user: User; mail: 
   }
 
   return <div className="settings">
-    <header className="page-heading"><div><h1>Аккаунт</h1><p>Вход и безопасность</p></div></header>
+    <header className="page-heading">
+      <div><h1>Аккаунт</h1><p>Настройки и безопасность</p></div>
+      {isAdmin && <a className="button secondary" href="#/admin"><Icon name="shield" />Панель администратора</a>}
+    </header>
     {success && <p className="form-success" role="status">{success}</p>}
     {!result || 'error' in result ? <Notice result={result} reload={reload} />
       : <>
         <section className="surface settings-identity" aria-labelledby="profile-title">
           <div className="profile-row">
-            <span className="avatar" aria-hidden="true">{[...user.name][0]?.toUpperCase()}</span>
+            <img className="avatar" src={avatarSrc(avatar)} width="52" height="52" alt="" />
             <div>
               <h2 id="profile-title">{user.name}</h2>
               <p className="muted">{user.email}</p>
+              <a className="back" href="#/profile">Мой профиль</a>
             </div>
           </div>
           <div className="profile-meta">
@@ -43,11 +54,56 @@ export default function Account({ user, mail, onVerified }: { user: User; mail: 
             saved(text);
           }} />}
           {result.value.provider === 'google' && <p className="muted">Управляйте паролем в настройках Google.</p>}
+          {scope && <AccountId scope={scope} />}
         </section>
+        <SpeechSettings />
         {result.value.provider === 'password' && <ChangePassword email={user.email} saved={saved} />}
         <Sessions sessions={result.value.sessions} saved={saved} />
       </>}
   </div>;
+}
+
+export function AccountId({ scope }: { scope: string }) {
+  const [status, setStatus] = useState('');
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(scope);
+      setStatus('Идентификатор скопирован.');
+    } catch {
+      setStatus('Выделите идентификатор и скопируйте его вручную.');
+    }
+  }
+  return <details className="account-id">
+    <summary>Идентификатор аккаунта</summary>
+    <code>{scope}</code>
+    <button className="text-button" type="button" onClick={copy}>Скопировать</button>
+    <span role="status">{status}</span>
+  </details>;
+}
+
+export function SpeechSettings() {
+  const { options, save, libraryId } = useSpeechOptions();
+  const [temporary, setTemporary] = useState(false);
+  if (!libraryId) return null;
+
+  return <section className="surface settings-speech" aria-labelledby="speech-title">
+    <div className="settings-bar">
+      <div>
+        <h2 id="speech-title">Озвучка английских слов</h2>
+        <p className="muted">Kokoro Heart · Американский английский</p>
+      </div>
+      <label className="speech-rate">Скорость
+        <select value={options.rate} onChange={event => setTemporary(!save({ rate: Number(event.target.value) }))}>
+          {speechRates.map(rate => <option key={rate} value={rate}>{rate.toLocaleString('ru')}×</option>)}
+        </select>
+      </label>
+    </div>
+    <div className="speech-examples" role="group" aria-label="Примеры произношения">
+      {['Hello', 'Aunt', 'Water', 'Beautiful'].map(word => <SpokenText key={word} text={word} strong />)}
+    </div>
+    <p className="muted" role="status">{temporary ? 'Браузер запретил сохранение. Настройки действуют до обновления страницы.'
+      : 'Скорость сохраняется для вашего аккаунта в этом браузере.'}</p>
+  </section>;
 }
 
 function EmailVerification({ mail, saved }: { mail: MailMode; saved: Saved }) {
@@ -111,9 +167,12 @@ function ChangePassword({ email, saved }: { email: string; saved: Saved }) {
     setBusy(true);
     setError('');
     try {
-      await api('/account/password', 'POST', {
-        currentPassword: values.get('currentPassword'), newPassword: values.get('newPassword'),
-      });
+      const currentPassword = String(values.get('currentPassword') ?? '');
+      const newPassword = String(values.get('newPassword') ?? '');
+      const [currentPasswordKey, newKey] = await Promise.all([
+        passwordKey(email, currentPassword), passwordKey(email, newPassword),
+      ]);
+      await api('/account/password', 'POST', { currentPassword, newPassword, currentPasswordKey, passwordKey: newKey });
       saved('Пароль изменён. Все остальные сеансы завершены.');
     } catch (error) {
       setError(message(error));

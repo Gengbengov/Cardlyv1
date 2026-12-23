@@ -1,4 +1,5 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { SpeechButton } from './speech-controls';
 import type { FormEvent } from 'react';
 import { ApiError, api, message } from './data';
 import { parseCards } from './card-transfer';
@@ -239,9 +240,15 @@ const EditorRow = memo(function EditorRow({ card, index, last, activeIndex, setI
     <legend>Карточка {index + 1}</legend>
     <div className="pair">
       {cardSides.map((side, sideIndex) => <div className="editor-card-side" key={side.field}>
-        <label>{side.label}<textarea id={side.field + '-' + card.key} rows={2} required={hasContent(card)}
-          maxLength={side.field === 'term' ? 500 : 1000} value={card[side.field]}
-          onChange={(event) => update(card.key, { [side.field]: event.target.value })} /></label>
+        <div>
+          <div className="editor-word-heading">
+            <label htmlFor={side.field + '-' + card.key}>{side.label}</label>
+            <SpeechButton text={card[side.field]} />
+          </div>
+          <textarea id={side.field + '-' + card.key} rows={2} required={hasContent(card)}
+            maxLength={side.field === 'term' ? 500 : 1000} value={card[side.field]}
+            onChange={(event) => update(card.key, { [side.field]: event.target.value })} />
+        </div>
         <CardImageControl id={'image-' + card.key + '-' + sideIndex} label={side.label} url={card[side.image]}
           open={activeIndex === sideIndex} onToggle={() => setImageCard(activeIndex === sideIndex ? null : { key: card.key, index: sideIndex })}
           onRemove={() => {

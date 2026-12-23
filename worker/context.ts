@@ -1,14 +1,17 @@
 import type { Context } from 'hono';
 import type { User } from '../src/model';
+import type { ProfileSettings } from '../src/profile-settings';
 import { allowAuthAttempt } from './password-auth';
 
-export type Account = User & { id: string; hasPassword: number; verifiedAt: number | null; sessionHash: string };
+export type Account = User & ProfileSettings & {
+  id: string; hasPassword: number; verifiedAt: number | null; sessionHash: string; authenticatedAt: number | null;
+};
 export type Env = {
-  Bindings: { DB: D1Database; IMAGES?: ImagesBinding; CARD_PHOTOS?: R2Bucket;
+  Bindings: { DB: D1Database; CARDLY_VOICE?: string; IMAGES?: ImagesBinding; CARD_PHOTOS?: R2Bucket;
     GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; CARDLY_LOCAL_MAIL?: string;
-    RESEND_API_KEY?: string; CARDLY_EMAIL_FROM?: string;
+    RESEND_API_KEY?: string; CARDLY_EMAIL_FROM?: string; CARDLY_ADMIN_ACCOUNT?: string;
     OPENAI_API_KEY?: string; SERPAPI_KEY?: string };
-  Variables: { userId: string; account: Account };
+  Variables: { userId: string; account: Account; requestId: string };
 };
 export type RequestContext = Context<Env>;
 
@@ -39,4 +42,8 @@ export async function throttle(c: RequestContext, action: Parameters<typeof allo
   c.header('Retry-After', String(attempt.retryAfter));
   const wait = attempt.retryAfter < 60 ? attempt.retryAfter + ' с' : Math.ceil(attempt.retryAfter / 60) + ' мин';
   return c.json({ error: 'Слишком много попыток. Повторите через ' + wait + '.' }, 429);
+}
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 }

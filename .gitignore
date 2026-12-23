@@ -5,3 +5,8 @@ dist/
 .env*
 .cardly-deploy-*
 release/
+
+# Local voice model, generated clips and the assembled static library
+.cardly-voices/
+public/voices/
+scripts/__pycache__/

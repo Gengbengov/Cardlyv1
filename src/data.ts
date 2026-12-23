@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { DeckSummary, Session } from './model';
 
 export type LibraryPage = { decks: DeckSummary[]; cursor: string | null; preview?: { term: string; definition: string } };
@@ -14,6 +14,24 @@ export class ApiError extends Error {
 // account whose library is displayed, even if another tab signs in.
 let pageAccount: string | null = null;
 
+function httpError(response: Response, body: string) {
+  const ray = response.headers.get('CF-Ray');
+  const ref = ray && /^[a-f0-9]{12,32}(-[A-Z]{3})?$/i.test(ray) ? ' · Ray ID ' + ray : '';
+  const status = ' (HTTP ' + response.status + ref + ').';
+  if (response.headers.get('cf-mitigated') === 'challenge') {
+    return 'Cloudflare запрашивает проверку браузера. Обновите страницу' + status;
+  }
+  if (response.status === 429) return 'Слишком много запросов. Подождите несколько минут' + status;
+  if (response.status === 403) return 'Сервер отклонил запрос. Обновите страницу' + status;
+  if (response.status >= 500) {
+    if (/worker exceeded resource limits|(?:error(?: code)?|ошибка)\s*:?\s*1102\b/i.test(body)) {
+      return 'Cloudflare остановил обработку запроса из-за лимита ресурсов. Ошибка 1102' + status;
+    }
+    return 'Сервис временно недоступен. Повторите попытку позже' + status;
+  }
+  return 'Сервер вернул неожиданный ответ. Обновите страницу' + status;
+}
+
 export async function api<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const file = body instanceof Blob;
   const scoped = path !== '/session' && (!path.startsWith('/auth/') || path === '/auth/logout');
@@ -25,14 +43,21 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, signa
     },
     body: method === 'GET' ? undefined : file ? body : JSON.stringify(body ?? {}),
   });
-  if (!response.ok) {
-    const error = await response.json().catch(() => null) as { error?: unknown } | null;
-    if (response.status === 401 && scoped) {
-      window.dispatchEvent(new Event('cardly:sign-in'));
-    }
-    throw new ApiError(response.status, typeof error?.error === 'string' ? error.error : 'Попробуйте ещё раз.');
+  if (response.status === 401 && scoped) {
+    window.dispatchEvent(new Event('cardly:sign-in'));
   }
-  return response.json() as Promise<T>;
+  const text = await response.text();
+  let result: T;
+  try {
+    result = JSON.parse(text) as T;
+  } catch {
+    throw new ApiError(response.status, httpError(response, text));
+  }
+  if (!response.ok) {
+    const error = result as { error?: unknown } | null;
+    throw new ApiError(response.status, typeof error?.error === 'string' && error.error ? error.error : httpError(response, text));
+  }
+  return result;
 }
 
 export async function loadSession(path: string, signal: AbortSignal) {
@@ -49,6 +74,7 @@ export function message(error: unknown) {
 export function useResource<T>(path: string | null, load: (path: string, signal: AbortSignal) => Promise<T> = getResource) {
   const [loaded, setLoaded] = useState<{ path: string; result: Result<T> } | null>(null);
   const [retry, setRetry] = useState(0);
+  const refresh = useCallback(() => setRetry((value) => value + 1), []);
   useEffect(() => {
     if (!path) return;
     const request = new AbortController();
@@ -58,7 +84,7 @@ export function useResource<T>(path: string | null, load: (path: string, signal:
     );
     return () => request.abort();
   }, [path, retry, load]);
-  return { result: loaded && loaded.path === path ? loaded.result : null, reload: () => { setLoaded(null); setRetry((value) => value + 1); } };
+  return { result: loaded && loaded.path === path ? loaded.result : null, refresh, reload: () => { setLoaded(null); refresh(); } };
 }
 
 function getResource<T>(path: string, signal: AbortSignal) {

@@ -1,6 +1,6 @@
 .editor-fields { margin: 0; padding: 0; border: 0; display: grid; gap: 1.05rem; }
 .editor-fields > .button { justify-self: start; }
-.editor-submit { position: sticky; bottom: 0; z-index: 2; margin-top: 1.25rem; padding: .75rem 0 max(.75rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #f6f7fbf5; }
+.editor-submit { position: sticky; bottom: var(--nav-height); z-index: 2; margin-top: 1.25rem; padding: .75rem 0; border-top: 1px solid var(--line); background: #f5f7fcf5; }
 .editor-submit .actions { justify-content: flex-end; }
 .editor-submit .form-error { margin-bottom: .6rem; }
 .draft-status { margin-right: auto; display: grid; align-content: center; justify-items: start; }
@@ -65,3 +65,5 @@
 }
 @media (max-height: 530px) {
 }
+.editor-word-heading { display: flex; gap: .2rem; min-height: 2.25rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.editor-word-heading label { overflow-wrap: anywhere; }

@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import type { StudyStats } from './activity';
+import { useActivity } from './activity-context';
+import { StudyRewards } from './study-rewards';
+import { SpeechButton, SpokenText, useSpeechOptions } from './speech-controls';
+import { dictationCards } from './english-words';
+import { stopSpeech } from './speech';
 import type { FormEvent } from 'react';
 import { CardMark, cardCount } from './components';
-import { api, message } from './data';
+import { api, ApiError, message } from './data';
 import { CardPicture, ImageSource } from './card-picture';
 import type { Card, Deck, TestWordAnswer } from './model';
+import type { StudyReceipt } from './review';
+import { reviewTime } from './progress-data';
 import { evaluateTest, isCorrectAnswer, normalizeAnswer, summarize, withAlternativeTerms } from './study-answers';
 import type { ActivityCard, ActivityResult, Attempt } from './study-answers';
 import { guardNavigation, mayLeave, releaseNavigation } from './navigation';
@@ -29,12 +37,19 @@ const fullPlan: StudyPlan = { title: 'Полная тренировка', stages
 export function Study({ deck, context }: { deck: Deck; context: string }) {
   const [selection, setSelection] = useState<{ plan: StudyPlan; id: string } | null>(null);
 
+  const { libraryId } = useSpeechOptions();
+  const cards = deck.cards.map((card, index) => ({ ...card, index }));
+  const spellCards = dictationCards(cards, libraryId);
+
   function start(plan: StudyPlan) {
     setSelection({ plan, id: crypto.randomUUID() });
   }
 
-  if (selection) return <StudyRun key={selection.id} title={deck.title} activityCards={deck.cards} plan={selection.plan}
-    saveResult={(known, total) => api(`/decks/${deck.id}/study`, 'POST', { id: selection.id, known, total, revision: deck.revision })}
+  if (selection) return <StudyRun key={selection.id} title={deck.title} plan={selection.plan}
+    activityCards={selection.plan.stages[0] === 'spell' ? spellCards : cards}
+    saveResult={(known, total, answers) => api(`/decks/${deck.id}/study`, 'POST', {
+      id: selection.id, known, total, revision: deck.revision, answers: answers.map(({ index, correct }) => ({ index, correct })),
+    })}
     restart={() => start(selection.plan)} exit={() => setSelection(null)} />;
 
   return <div className="study-workspace">
@@ -50,8 +65,14 @@ export function Study({ deck, context }: { deck: Deck; context: string }) {
       <summary>Выбрать отдельное упражнение</summary>
       <div className="study-modes" role="group" aria-label="Отдельные упражнения">
         {(Object.keys(deckStudyModes) as (keyof typeof deckStudyModes)[]).map((mode) => <button key={mode} type="button"
+          disabled={mode === 'spell' && !spellCards.length}
           onClick={() => start({ title: deckStudyModes[mode].title, stages: [mode] })}>{deckStudyModes[mode].title}</button>)}
       </div>
+      <p className="muted" role="status">
+        {!libraryId ? 'Диктант доступен после подключения озвучки.' : spellCards.length
+          ? 'Для диктанта отобрано карточек с озвучкой — ' + spellCards.length + ' из ' + deck.cardCount + '.'
+          : 'Для диктанта нужна хотя бы одна карточка с озвученным английским словом.'}
+      </p>
     </details>
   </div>;
 }
@@ -76,16 +97,17 @@ function focusHeading(element: HTMLHeadingElement | null) {
   element?.focus();
 }
 
-export function StudyRun({ title, activityCards, plan, saveResult, restart, exit, nextHref, exitLabel, savedMessage }: {
+export function StudyRun({ title, activityCards, plan, saveResult, restart, exit, nextHref, exitLabel, savedMessage, queue }: {
   title: string;
   activityCards: ActivityCard[];
   plan: StudyPlan;
-  saveResult?: (known: number, total: number, answers?: TestWordAnswer[]) => Promise<unknown>;
+  saveResult?: (known: number, total: number, answers: TestWordAnswer[]) => Promise<StudyReceipt>;
   restart?: () => void;
   exit: () => void;
   nextHref?: string;
   exitLabel?: string;
   savedMessage?: string;
+  queue?: { hasMore: boolean; reload: () => void };
 }) {
   const [cards] = useState(() => {
     const all = withAlternativeTerms(activityCards);
@@ -93,8 +115,11 @@ export function StudyRun({ title, activityCards, plan, saveResult, restart, exit
   });
   const [stage, setStage] = useState(0);
   const [scores, setScores] = useState<number[]>([]);
-  const [status, setStatus] = useState<'saving' | 'saved' | 'failed' | null>(null);
+  const [status, setStatus] = useState<'saving' | 'saved' | 'failed' | 'stale' | null>(null);
+  const { stats, refresh } = useActivity();
+  const [before, setBefore] = useState<StudyStats | null>(null);
   const [error, setError] = useState('');
+  const [nextReview, setNextReview] = useState('');
   const [activityResult, setActivityResult] = useState<ActivityResult>();
   const [reviewing, setReviewing] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
@@ -103,17 +128,19 @@ export function StudyRun({ title, activityCards, plan, saveResult, restart, exit
   const exercise = studyModes[mode];
   const score = scores[stage];
   const finished = scores.length === plan.stages.length;
+  const total = activityResult?.wordAnswers.length ?? cards.length;
   const guided = plan.stages.length > 1;
+  const partialReview = queue && total < cards.length;
   const mistakes = activityResult?.mistakes;
   const missedCards = activityResult?.missedCards ?? [];
   const started = useRef(false);
   useEffect(() => {
-    if (finished && (!saveResult || status === 'saved')) return;
+    if (finished && (!saveResult || !total || status === 'saved' || status === 'stale')) return;
     return guardNavigation(() => {
       if (!started.current && !finished) return null;
       return saveResult ? 'Результат тренировки ещё не сохранён. Выйти?' : 'Прервать тренировку и выйти?';
     });
-  }, [finished, saveResult, status]);
+  }, [finished, saveResult, status, total]);
 
   function leave() {
     if (status === 'failed' && !mayLeave()) return;
@@ -122,7 +149,7 @@ export function StudyRun({ title, activityCards, plan, saveResult, restart, exit
   }
 
   function complete(result: ActivityResult) {
-    const known = cards.length - result.missedCards.length;
+    const known = result.wordAnswers.length - result.missedCards.length;
     if (score !== undefined) return;
     setScores([...scores, known]);
     if (stage === plan.stages.length - 1) {
@@ -131,16 +158,19 @@ export function StudyRun({ title, activityCards, plan, saveResult, restart, exit
     }
   }
 
-  async function save(known: number, answers?: TestWordAnswer[]) {
-    if (!saveResult) return;
+  async function save(known: number, answers: TestWordAnswer[]) {
+    if (!saveResult || !answers.length) return;
     setStatus('saving');
     setError('');
     try {
-      await saveResult(known, cards.length, answers);
+      const receipt = await saveResult(known, answers.length, answers);
+      if (receipt.now && receipt.nextDueAt) setNextReview(reviewTime(receipt.nextDueAt, receipt.now));
+      setBefore(stats);
+      refresh();
       setStatus('saved');
     } catch (error) {
       setError(message(error));
-      setStatus('failed');
+      setStatus(queue && error instanceof ApiError && error.status === 409 ? 'stale' : 'failed');
     }
   }
 
@@ -148,7 +178,7 @@ export function StudyRun({ title, activityCards, plan, saveResult, restart, exit
     <div className="study-run-bar">
       <div className="study-run-context"><h1>{plan.title}</h1><span>{title} · {cardCount(cards.length)}</span></div>
       {!finished && <button className="button secondary" ref={exitButton} aria-expanded={confirmExit}
-        onClick={() => setConfirmExit(!confirmExit)}>Выйти из тренировки</button>}
+        onClick={() => { stopSpeech(); setConfirmExit(!confirmExit); }}>Выйти из тренировки</button>}
     </div>
     {confirmExit && !finished && <div className="surface study-exit">
       <p>{saveResult ? 'Если выйти сейчас, результат этой тренировки не сохранится.' : 'Выйти из этой тренировки?'}</p>
@@ -169,29 +199,38 @@ export function StudyRun({ title, activityCards, plan, saveResult, restart, exit
       </li>)}
     </ol>}
     {reviewing ? <MistakeReview cards={missedCards} close={() => setReviewing(false)} /> : finished ? <>
-      <section className="feature study-result">
+      <section className="feature study-result" data-saved={status === 'saved'}>
         <h2 ref={focusHeading} tabIndex={-1}>Тренировка завершена</h2>
-        {activityResult?.summary ? <p className="study-result-score">{activityResult.summary}</p>
-          : <div className="study-result-score"><strong>{score} <span>из {cards.length}</span></strong>
+        {!total ? <p>Все слова пропущены. Результат диктанта не сохранён.</p>
+          : activityResult?.summary ? <p className="study-result-score">{activityResult.summary}</p>
+          : <div className="study-result-score"><strong>{score} <span>из {total}</span></strong>
             <span>{guided ? `Итоговый этап: ${studyModes[mode].title.toLocaleLowerCase('ru')}` : scoreLabel(mode)}</span>
           </div>}
+        {mode === 'spell' && total > 0 && total < cards.length &&
+          <p>Пропущено без оценки — {cards.length - total}.</p>}
         {mode === 'daily' && <p>{missedCards.length
           ? `Ошибок — ${missedCards.length} из ${cards.length}.`
           : 'Отлично! Все слова без ошибок'}</p>}
         {status && <p role="status">{status === 'saving' ? 'Сохраняем результат…'
-          : status === 'saved' ? savedMessage ?? 'Результат сохранён в истории набора.' : ''}</p>}
-        {status === 'failed' && <p role="alert" className="form-error">{error}</p>}
+          : status === 'saved' ? savedMessage ?? 'Результат сохранён. Даты повторений обновлены.' : ''}</p>}
+        {status === 'saved' && nextReview && <p>Ближайшее повторение этих карточек — <strong>{nextReview}</strong>.</p>}
+        {status === 'saved' && partialReview && <p>Карточки без ответа остались в очереди.</p>}
+        {(status === 'failed' || status === 'stale') && <p role="alert" className="form-error">{error}</p>}
         <div className="actions">
-          {status === 'failed' && <button className="button secondary" onClick={() => save(score, activityResult?.wordAnswers)}>Сохранить ещё раз</button>}
+          {status === 'stale' && <button type="button" className="button secondary" onClick={queue?.reload}>Обновить очередь</button>}
+          {status === 'failed' && activityResult && <button className="button secondary" onClick={() => save(score, activityResult.wordAnswers)}>Сохранить ещё раз</button>}
           {(status === 'saved' || status === null) && <>
+            {queue && (queue.hasMore || partialReview) && <button type="button" className="button feature-button study-result-next" onClick={queue.reload}>Продолжить повторение</button>}
             {nextHref && <a className="button feature-button study-result-next" href={nextHref}>Следующий урок</a>}
             {restart && <button className="button secondary" onClick={restart}>Пройти снова</button>}
           </>}
+          {status === 'saved' && !queue && <a className="button secondary" href="#/progress">Мой прогресс</a>}
           {missedCards.length > 0 && <button type="button" className="button secondary"
             onClick={() => setReviewing(true)}>Повторить ошибки</button>}
           <button className="button study-result-back" disabled={status === 'saving'} onClick={leave}>{exitLabel ?? 'К выбору тренировки'}</button>
         </div>
       </section>
+      {status === 'saved' && <StudyRewards before={before} total={total} known={score} />}
       {guided && <section className="surface study-breakdown">
         <h2>Результаты по этапам</h2>
         <ul className="history-list">{plan.stages.map((step, index) => <li key={step}>
@@ -201,9 +240,9 @@ export function StudyRun({ title, activityCards, plan, saveResult, restart, exit
       {mistakes && mistakes.length > 0 && <section className="surface study-review" aria-labelledby="study-review-heading">
         <h2 id="study-review-heading">Разбор ошибок</h2>
         <ol>{mistakes.map(({ card, response }, index) => <li key={index}>
-          <strong>{card.definition}</strong>
+          <SpokenText text={card.definition} strong />
           <span>Ваш ответ: {response || 'пропущено'}</span>
-          <span>Правильный ответ: {card.term}</span>
+          <span>Правильный ответ — <SpokenText text={card.term} /></span>
         </li>)}</ol>
       </section>}
     </> : score !== undefined ? <section className="surface study-next" inert={confirmExit}>
@@ -303,7 +342,7 @@ function DailyRecallStudy({ cards, complete }: { cards: ActivityCard[]; complete
     <StudyProgress label={`Шаг ${index + 1} из ${steps.length}`} count={index} total={steps.length} />
     {preview ? <>
       <div className="write-prompt">
-        <span>Новое слово</span><strong lang="en">{card.term}</strong><span>{card.definition}</span>
+        <span>Новое слово</span><SpokenText text={card.term} lang="en" strong /><span>{card.definition}</span>
       </div>
       <div className="actions">
         <button type="button" className="button primary" onClick={() => advance(answers)}>Дальше</button>
@@ -325,6 +364,7 @@ function CardStudy({ cards, write, complete }: { cards: ActivityCard[]; write: b
 
   return <section className={write ? "study" : "study flashcard-study"}>
     <StudyProgress label={`Карточка ${index + 1} из ${cards.length}`} count={index} total={cards.length} />
+    {cards[index].review && <p className="review-origin">{cards[index].review.label}</p>}
     {write ? <WriteCard key={index} card={cards[index]} grade={grade} />
       : <>
         <FlipCard key={index} card={cards[index]} grade={grade} animate={animate} />
@@ -332,6 +372,8 @@ function CardStudy({ cards, write, complete }: { cards: ActivityCard[]; write: b
           <input type="checkbox" checked={animate} onChange={(event) => setAnimate(event.target.checked)} />
           Анимация переворота
         </label>
+        {cards[index].review && index > 0 && <button type="button" className="text-button finish-review"
+          onClick={() => complete(summarize(answers))}>Завершить и сохранить · {index} из {cards.length}</button>}
       </>}
   </section>;
 }
@@ -341,46 +383,54 @@ function focusCardButton(element: HTMLButtonElement | null) {
 }
 
 function FlipCard({ card, grade, animate }: {
-  card: Card; grade: (correct: boolean) => void; animate: boolean;
+  card: ActivityCard; grade: (correct: boolean) => void; animate: boolean;
 }) {
   const [revealed, setRevealed] = useState(false);
   const [hasRevealed, setHasRevealed] = useState(false);
   const visibleImage = revealed ? card.imageUrl : card.termImageUrl;
 
   return <>
-    <button className="flashcard" type="button" ref={focusCardButton}
-      data-revealed={revealed} data-animate={animate} aria-keyshortcuts="Space ArrowLeft ArrowRight"
-      onKeyDown={(event) => {
-        if (!hasRevealed || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-          event.preventDefault();
-          grade(event.key === 'ArrowRight');
-        }
-      }} onClick={() => {
-        setRevealed(!revealed);
-        setHasRevealed(true);
-      }}>
-      <span className="flashcard-body">
-        <span className="flashcard-face" aria-hidden={revealed}>
-          <span>Термин</span>
-          <span className="flashcard-answer">
-            <strong>{card.term}</strong>{card.termImageUrl && <CardPicture url={card.termImageUrl} />}
+    <div className="flashcard-shell">
+      <button className="flashcard" type="button" ref={focusCardButton}
+        data-revealed={revealed} data-animate={animate} aria-keyshortcuts="Space ArrowLeft ArrowRight"
+        onKeyDown={(event) => {
+          if (!hasRevealed || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+            event.preventDefault();
+            grade(event.key === 'ArrowRight');
+          }
+        }} onClick={() => {
+          setRevealed(!revealed);
+          setHasRevealed(true);
+        }}>
+        <span className="flashcard-body">
+          <span className="flashcard-face" aria-hidden={revealed}>
+            <span>Термин</span>
+            <span className="flashcard-answer">
+              <strong>{card.term}</strong>{card.termImageUrl && <CardPicture url={card.termImageUrl} />}
+            </span>
+            <small>Показать ответ <kbd aria-hidden="true">Пробел</kbd></small>
           </span>
-          <small>Показать ответ <kbd aria-hidden="true">Пробел</kbd></small>
-        </span>
-        <span className="flashcard-face flashcard-back" aria-hidden={!revealed}>
-          <span>Определение</span>
-          <span className="flashcard-answer">
-            <strong>{card.definition}</strong>{card.imageUrl && <CardPicture url={card.imageUrl} />}
+          <span className="flashcard-face flashcard-back" aria-hidden={!revealed}>
+            <span>Определение</span>
+            <span className="flashcard-answer">
+              <strong>{card.definition}</strong>{card.imageUrl && <CardPicture url={card.imageUrl} />}
+            </span>
+            <small>Вернуться к термину</small>
           </span>
-          <small>Вернуться к термину</small>
         </span>
-      </span>
-    </button>
+      </button>
+      <SpeechButton key={String(revealed)} text={revealed ? card.definition : card.term} />
+    </div>
     {visibleImage && <div className="flashcard-source"><ImageSource url={visibleImage} source={revealed ? card.imageSource : card.termImageSource} /></div>}
     <div className="actions">
-      <button className="button secondary" disabled={!hasRevealed} onClick={() => grade(false)}><kbd aria-hidden="true">←</kbd>Повторить</button>
-      <button className="button primary" disabled={!hasRevealed} onClick={() => grade(true)}>Знаю<kbd aria-hidden="true">→</kbd></button>
+      <button className="button secondary" disabled={!hasRevealed} onClick={() => grade(false)}>
+        <kbd aria-hidden="true">←</kbd><span>Повторить{card.review && <small>через день</small>}</span>
+      </button>
+      <button className="button primary" disabled={!hasRevealed} onClick={() => grade(true)}>
+        <span>Знаю{card.review && <small>через {card.review.days} {card.review.days === 3 ? 'дня' : 'дней'}</small>}</span>
+        <kbd aria-hidden="true">→</kbd>
+      </button>
     </div>
   </>;
 }
@@ -389,9 +439,10 @@ function focusAnswer(input: HTMLInputElement | null) {
   if (input && window.matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true });
 }
 
-function WriteCard({ card, grade, audioLanguage, allowCorrection = false }: {
-  card: ActivityCard; grade: (correct: boolean, response: string) => void; audioLanguage?: string; allowCorrection?: boolean;
+function WriteCard({ card, grade, skipUnheard, allowCorrection = false }: {
+  card: ActivityCard; grade: (correct: boolean, response: string) => void; skipUnheard?: () => void; allowCorrection?: boolean;
 }) {
+  const dictation = Boolean(skipUnheard);
   const [answer, setAnswer] = useState('');
   const [correct, setCorrect] = useState<boolean | null>(null);
   const [firstCorrect, setFirstCorrect] = useState<boolean>();
@@ -404,20 +455,22 @@ function WriteCard({ card, grade, audioLanguage, allowCorrection = false }: {
   function check(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (correct !== null) grade(firstCorrect ?? correct, answer.trim());
-    else if (answer.trim()) evaluate(isCorrectAnswer(audioLanguage ? { ...card, acceptedTerms: [] } : card, answer));
+    else if (answer.trim()) evaluate(isCorrectAnswer(dictation ? { ...card, acceptedTerms: [] } : card, answer));
   }
 
   return <>
-    {audioLanguage ? <SpeechPrompt text={card.term} language={audioLanguage} />
-      : <DefinitionPrompt card={card} />}
+    {dictation ? <div className="speech-prompt">
+      <p>Прослушайте английское слово и напишите его.</p>
+      <SpeechButton text={card.term} dictation={correct === null ? 'question' : 'answer'} skipUnheard={skipUnheard} />
+    </div> : <DefinitionPrompt card={card} />}
     <form className="write-form" onSubmit={check}>
       <label>Введите термин
         <input ref={focusAnswer} value={answer} onChange={(event) => setAnswer(event.target.value)}
           readOnly={correct !== null} autoComplete="off" spellCheck={false} maxLength={500} />
       </label>
       <div role="status">
-        {correct === true && <p className="study-success">Верно!</p>}
-        {correct === false && <p>Правильный ответ — <strong>{card.term}</strong></p>}
+        {correct === true && <p className="study-success">Верно! {!dictation && <SpeechButton text={card.term} />}</p>}
+        {correct === false && <p>Правильный ответ — {dictation ? <strong>{card.term}</strong> : <SpokenText text={card.term} strong />}</p>}
       </div>
       <div className="actions">
         <button className="button primary" disabled={correct === null && !answer.trim()}>
@@ -444,7 +497,7 @@ function shuffle<T>(items: T[]) {
 
 function DefinitionPrompt({ card }: { card: Card }) {
   return <div className="write-prompt">
-    <span>Определение</span><strong>{card.definition}</strong>
+    <span>Определение</span><SpokenText text={card.definition} strong />
     {card.imageUrl && <span className="attached-image"><CardPicture url={card.imageUrl} /><ImageSource url={card.imageUrl} source={card.imageSource} /></span>}
   </div>;
 }
@@ -471,9 +524,12 @@ function ChoiceCard({ card, options, grade }: {
   return <>
     <DefinitionPrompt card={card} />
     <div className="study-options" role="group" aria-label="Выберите термин">
-      {options.map((option) => <button key={option} type="button" disabled={selected !== null}
-        data-answer={selected === null ? undefined : option === card.term ? 'correct' : option === selected ? 'incorrect' : undefined}
-        onClick={() => setSelected(option)}>{option}</button>)}
+      {options.map((option) => <div className="answer-row" key={option}>
+        <button type="button" disabled={selected !== null}
+          data-answer={selected === null ? undefined : option === card.term ? 'correct' : option === selected ? 'incorrect' : undefined}
+          onClick={() => setSelected(option)}>{option}</button>
+        <SpeechButton text={option} />
+      </div>)}
     </div>
     <div className="actions">
       {selected === null ? <button type="button" className="button secondary" onClick={() => setSelected('')}>Не знаю</button>
@@ -538,7 +594,7 @@ function TestStudy({ cards, complete }: { cards: ActivityCard[]; complete: Compl
   return <section className="study">
     <StudyProgress label={`Вопрос ${index + 1} из ${questions.length}`} count={index} total={questions.length} />
     <p className="muted">Правильные ответы появятся после последнего вопроса.</p>
-    <DefinitionPrompt card={question.card} />
+    <DefinitionPrompt key={'prompt-' + index} card={question.card} />
     <TestAnswer key={index} options={question.options} last={index + 1 === questions.length} next={next} />
   </section>;
 }
@@ -554,10 +610,13 @@ function TestAnswer({ options, last, next }: { options: string[]; last: boolean;
 
   return <form className="write-form" onSubmit={submit}>
     {choice ? <fieldset className="test-options"><legend>Выберите термин</legend>
-      {options.map((option) => <label key={option} className="test-option">
-        <input type="radio" name="test-answer" checked={answer === option} onChange={() => setAnswer(option)} />
-        {option}
-      </label>)}
+      {options.map((option) => <div className="answer-row" key={option}>
+        <label className="test-option">
+          <input type="radio" name="test-answer" checked={answer === option} onChange={() => setAnswer(option)} />
+          {option}
+        </label>
+        <SpeechButton text={option} />
+      </div>)}
     </fieldset> : <label>Введите термин
       <input ref={focusAnswer} value={answer} onChange={(event) => setAnswer(event.target.value)} autoComplete="off"
         spellCheck={false} maxLength={500} />
@@ -570,61 +629,20 @@ function TestAnswer({ options, last, next }: { options: string[]; last: boolean;
 }
 
 function SpellStudy({ cards, complete }: { cards: Card[]; complete: CompleteStudy }) {
-  const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [attempts, setAttempts] = useState<(Attempt | null)[]>([]);
   const index = attempts.length;
-  const [language, setLanguage] = useState('en');
 
-  if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
-    return <p className="notice">В этом браузере недоступна озвучка. Для письменной тренировки откройте «Ввод ответа».</p>;
-  }
-
-  function grade(correct: boolean, response: string) {
-    const updated = [...attempts, { card: cards[index], correct, response }];
+  function advance(attempt: Attempt | null) {
+    const updated = [...attempts, attempt];
     if (updated.length === cards.length) complete(summarize(updated));
     else setAttempts(updated);
   }
 
   return <section className="study">
     <StudyProgress label={`Карточка ${index + 1} из ${cards.length}`} count={index} total={cards.length} />
-    <label className="spell-language">Язык озвучки
-      <select value={language} onChange={(event) => setLanguage(event.target.value)}>
-        <option value="en">Английский</option><option value="ru">Русский</option>
-        <option value="es">Испанский</option><option value="de">Немецкий</option>
-        <option value="fr">Французский</option><option value="kk">Казахский</option>
-      </select>
-    </label>
-    <WriteCard key={index} card={cards[index]} grade={grade} audioLanguage={language} />
+    <WriteCard key={index} card={cards[index]} skipUnheard={() => advance(null)}
+      grade={(correct, response) => advance({ card: cards[index], correct, response })} />
   </section>;
-}
-
-function SpeechPrompt({ text, language }: { text: string; language: string }) {
-  const [error, setError] = useState('');
-  useEffect(() => () => window.speechSynthesis.cancel(), [language]);
-
-  function speak() {
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    setError('');
-    const voice = synth.getVoices().find((item) => item.lang.toLowerCase().split('-')[0] === language);
-    if (!voice && synth.getVoices().length > 0) {
-      setError('Для этого языка нет доступного голоса. Выберите другой язык или добавьте голос в настройках устройства.');
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = language;
-    if (voice) utterance.voice = voice;
-    utterance.rate = 0.85;
-    utterance.onerror = ({ error }) => {
-      if (error !== 'canceled' && error !== 'interrupted') setError('Не удалось воспроизвести звук. Проверьте настройки озвучки устройства.');
-    };
-    synth.speak(utterance);
-  }
-
-  return <div className="speech-prompt">
-    <p>Прослушайте термин и напишите его.</p>
-    <button type="button" className="button secondary" onClick={speak}>Прослушать термин</button>
-    {error && <p className="form-error" role="alert">{error}</p>}
-  </div>;
 }
 
 function MatchStudy({ cards, complete }: { cards: Card[]; complete: CompleteStudy }) {
@@ -684,17 +702,22 @@ function MatchBatch({ cards, onProgress, finish }: {
     <p className="muted">Выберите термин, затем его определение.</p>
     <div className="match-grid">
       <div className="match-column"><h2>Термины</h2>
-        {cards.map((card, index) => <button type="button" key={index} aria-pressed={selected === index}
-          disabled={matchedTerms.includes(index)} onClick={() => {
-            setSelected(selected === index ? null : index);
-            setFeedback('');
-          }}>{card.term}</button>)}
+        {cards.map((card, index) => <div className="answer-row" key={index}>
+          <button type="button" aria-pressed={selected === index}
+            disabled={matchedTerms.includes(index)} onClick={() => {
+              setSelected(selected === index ? null : index);
+              setFeedback('');
+            }}>{card.term}</button>
+          <SpeechButton text={card.term} />
+        </div>)}
       </div>
       <div className="match-column"><h2>Определения</h2>
-        {definitions.map((definition) => <button type="button" key={definition.index}
-          disabled={selected === null || matchedDefinitions.includes(definition.index)}
-          data-matched={matchedDefinitions.includes(definition.index)}
-          onClick={() => match(definition)}>{definition.definition}</button>)}
+        {definitions.map((definition) => <div className="answer-row" key={definition.index}>
+          <button type="button" disabled={selected === null || matchedDefinitions.includes(definition.index)}
+            data-matched={matchedDefinitions.includes(definition.index)}
+            onClick={() => match(definition)}>{definition.definition}</button>
+          <SpeechButton text={definition.definition} />
+        </div>)}
       </div>
     </div>
     <p className="match-feedback" role="status">{feedback}</p>

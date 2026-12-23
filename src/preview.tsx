@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SpeechButton } from './speech-controls';
 import { Icon } from './components';
 import type { Card } from './model';
 
@@ -23,6 +24,7 @@ export function Preview({ cards }: { cards: Pick<Card, 'term' | 'definition'>[] 
         <strong aria-live="polite" title={text} data-long={text.length > 12}>{text}</strong>
         <span className="paper-action"><Icon name="flip" />{flipped ? 'Показать термин' : 'Показать ответ'}</span>
       </button>
+      <SpeechButton key={index + '-' + flipped} text={text} />
     </div>
     {cards.length > 1 && <div className="preview-nav">
       <button type="button" aria-label="Предыдущая карточка" onClick={() => move(-1)}><Icon name="left" /></button>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import { loadModule } from './load-module.mjs';
 import sharp from 'sharp';
@@ -112,7 +112,10 @@ async function photoApp(t, beforeCleanupMigration) {
   const { default: app } = await loadModule('worker/index.ts');
   const db = new sqlite.DatabaseSync(':memory:');
   t.after(() => db.close());
-  for (const file of ['0001_initial.sql', '0002_study_groups.sql', '0008_photo_uploads.sql']) {
+  const migrations = (await readdir(new URL('../migrations/', import.meta.url))).filter(name => name.endsWith('.sql')).sort();
+  const cleanupIndex = migrations.indexOf('0009_photo_cleanup.sql');
+  assert.ok(cleanupIndex > 0);
+  for (const file of migrations.slice(0, cleanupIndex)) {
     db.exec(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'));
   }
   const objects = new Map();
@@ -166,8 +169,7 @@ async function photoApp(t, beforeCleanupMigration) {
   const alice = account('alice');
   const bob = account('bob');
   beforeCleanupMigration?.(db, objects);
-  db.exec(await readFile(new URL('../migrations/0009_photo_cleanup.sql', import.meta.url), 'utf8'));
-  for (const file of ['0010_password_accounts.sql', '0011_deck_card_revisions.sql', '0012_account_security.sql', '0013_group_memberships.sql']) {
+  for (const file of migrations.slice(cleanupIndex)) {
     db.exec(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'));
   }
   const cleanup = scheduledTime => app.scheduled({ scheduledTime }, env);

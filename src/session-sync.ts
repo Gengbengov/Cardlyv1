@@ -17,7 +17,8 @@ export function notifySessionChange() {
   channel?.close();
 }
 
-export function watchSession(scope: string | null, setExpired: (expired: boolean) => void, setPending: (pending: boolean) => void) {
+export function watchSession(scope: string | null, setExpired: (expired: boolean) => void, setPending: (pending: boolean) => void,
+  updateProfile?: (session: Session) => void) {
   const channel = sessionChannel();
   let request: AbortController | undefined;
   let checkedAt = Date.now();
@@ -35,6 +36,7 @@ export function watchSession(scope: string | null, setExpired: (expired: boolean
       if (state.draftScope === scope) {
         setExpired(false);
         setPending(state.verificationPending);
+        updateProfile?.(state);
       } else if (canLeaveSilently()) {
         location.reload();
       } else {

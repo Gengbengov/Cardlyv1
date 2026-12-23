@@ -1,0 +1,60 @@
+// v = intentional action in the infinitive.
+// p, s and f are complete past, present and future clauses, respectively.
+// i = a personal statement beginning with I. These openings are reserved
+// for the speaker, so another example cannot use up the last suitable one.
+// The two halves of each frame take the same *situation*, not a bare word.
+// This keeps articles, case, verb complements and idioms inside the scene.
+export type Frame = readonly [kinds: string, en: string, ru: string, pattern: string, explanation: string, alternate?: string];
+
+export const b1Frames: Frame[] = [
+  ['i', 'To be honest, ~.', 'Честно говоря, ~.', 'Откровенный ответ', 'Начните с вводного оборота To be honest. Дальше скажите от первого лица, что произошло или что вы думаете.'],
+  ['i', 'The truth is that ~.', 'Дело в том, что ~.', 'Объяснение с the truth is', 'После The truth is that поставьте подлежащее I и расскажите о себе.', 'The thing is that ~.'],
+  ['i', 'What I mean is that ~.', 'Я хочу сказать, что ~.', 'Уточнение с What I mean', 'Начните с What I mean is that. В этом обороте нет инверсии, так как это утверждение.'],
+  ['i', 'I should add that ~.', 'Стоит добавить, что ~.', 'Дополнение с should', 'После should нужен глагол add без to. Поставьте that перед основной мыслью.', 'It is worth adding that ~.'],
+  ['i', 'I have to admit that ~.', 'Я должен признать, что ~.', 'Признание с have to', 'Используйте have to admit и предложение с that. После that сохраняется прямой порядок слов.', 'I must admit that ~.'],
+  ['v', 'We have decided to ~.', 'Мы решили ~.', 'Present Perfect', 'Решение уже принято и важно сейчас. После have decided поставьте to и глагол.'],
+  ['v', 'Did they manage to ~?', 'Им удалось ~?', 'Did … manage to?', 'В вопросе с did глагол manage остаётся в начальной форме.'],
+  ['v', 'She is going to ~.', 'Она собирается ~.', 'Планы с be going to', 'Для she нужна форма is. После going to используйте начальную форму глагола.'],
+  ['v', 'We have not had time to ~ yet.', 'У нас ещё не было времени, чтобы ~.', 'Present Perfect и yet', 'После have not нужна третья форма had. Поставьте yet в конец.'],
+  ['v', 'Would you like to ~?', 'Ты хотел бы ~?', 'Would like to', 'В вежливом вопросе would стоит перед подлежащим. После like нужен to.'],
+  ['v', 'I was about to ~ when the phone rang.', 'Я как раз собирался ~, когда зазвонил телефон.', 'Was about to', 'Что-то чуть не началось. Используйте was about to, а после when поставьте Past Simple.'],
+  ['v', 'They are trying to work out how to ~.', 'Они пытаются понять, как ~.', 'Как выполнить действие', 'После work out можно поставить how to и начальную форму глагола.'],
+  ['v', 'If we get the chance, we will try to ~.', 'Если у нас будет возможность, мы попробуем ~.', 'Первое условное', 'После if используйте Present Simple. В главной части поставьте will try to и начальную форму глагола.', 'If we have the chance, we will try to ~.'],
+  ['v', 'Who asked you to ~?', 'Кто попросил тебя ~?', 'Вопрос к подлежащему', 'Who здесь означает того, кто действовал. Используйте asked без did.'],
+  ['v', 'He offered to ~.', 'Он предложил ~.', 'Offer и инфинитив', 'После offered нужен инфинитив с to.'],
+  ['v', 'Why did you decide to ~?', 'Почему ты решил ~?', 'Вопрос о прошлом', 'Начните с Why did you. После decide нужен глагол с to.'],
+  ['v', 'I was hoping to ~.', 'Я надеялся ~.', 'Past Continuous', 'С помощью was hoping можно мягко выразить своё намерение. Добавьте инфинитив с to.'],
+  ['v', 'It might be a good idea to ~.', 'Возможно, стоит ~.', 'Совет с might', 'После might ставьте be без to. За a good idea идёт инфинитив с to.'],
+  ['v', 'Have you ever tried to ~?', 'Ты когда-нибудь пробовал ~?', 'Жизненный опыт', 'Для вопроса об опыте поставьте have перед you и ever перед tried.'],
+  ['v', 'We were asked to ~.', 'Нас попросили ~.', 'Past Simple Passive', 'Начните с we, затем were asked и инфинитив с to.'],
+  ['v', 'I did not have to ~ after all.', 'В итоге мне не пришлось ~.', 'Отсутствие необходимости', 'Для «не пришлось» используйте did not have to. After all здесь означает «в итоге».'],
+  ['v', 'What is the best way to ~?', 'Как лучше всего ~?', 'Превосходная степень', 'С существительным way используйте the best и инфинитив с to.'],
+  ['v', 'We should ~ while we still can.', 'Нам стоит ~, пока мы ещё можем.', 'Совет с should', 'После should нужен глагол без to. В конце можно не повторять действие после can.'],
+  ['v', 'They needed someone who could ~.', 'Им был нужен кто-то, кто мог бы ~.', 'Придаточное с who', 'Опишите человека через who could. После could не ставьте to.'],
+  ['psf', 'Is it true that ~?', 'Правда ли, что ~?', 'Вопрос с Is it true', 'Порядок слов после that такой же, как в утверждении.'],
+  ['psf', 'Are you sure that ~?', 'Ты уверен, что ~?', 'Уточнение с sure', 'Начните с are you sure. Внутри второй части сохраняйте прямой порядок слов.'],
+  ['psf', 'I have just heard that ~.', 'Я только что услышал, что ~.', 'Present Perfect и just', 'Поставьте just между have и третьей формой heard.'],
+  ['psf', 'Has anyone told you that ~?', 'Тебе кто-нибудь говорил, что ~?', 'Вопрос в Present Perfect', 'С anyone используйте has. За told сразу идёт you.'],
+  ['psf', 'Can you explain why ~?', 'Можешь объяснить, почему ~?', 'Косвенный вопрос с why', 'После why в косвенном вопросе ставьте подлежащее перед глаголом.', 'Could you explain why ~?'],
+  ['psf', 'I am surprised that ~.', 'Я удивлён, что ~.', 'Прилагательное и that', 'После I am surprised добавьте предложение о причине удивления.'],
+  ['psf', 'How do you know that ~?', 'Откуда ты знаешь, что ~?', 'How do you know?', 'Для «откуда ты знаешь» используйте how do you know.'],
+  ['psf', 'I cannot believe that ~.', 'Не могу поверить, что ~.', 'Cannot believe', 'После cannot ставьте believe без to.'],
+  ['psf', 'Do you know whether ~?', 'Ты знаешь, ~ или нет?', 'Косвенный вопрос с whether', 'Используйте whether или if и прямой порядок слов.', 'Do you know if ~?'],
+  ['psf', 'I am not sure that ~.', 'Я не уверен, что ~.', 'Выражение сомнения', 'После I am not sure используйте that и прямой порядок слов.', 'I am not sure whether ~.'],
+  ['psf', 'They say that ~.', 'Говорят, что ~.', 'Косвенная речь', 'Если слова передаются в настоящем времени, начните с They say и сохраните время во второй части.'],
+  ['s', 'We have known for a while that ~.', 'Мы уже некоторое время знаем, что ~.', 'Длительность с for', 'Для состояния, которое продолжается, используйте have known и период времени с for.'],
+  ['psf', 'Do you think that ~?', 'Как ты думаешь, ~?', 'Вопрос о мнении', 'После Do you think используйте порядок слов утверждения. Союз that можно опустить.'],
+  ['psf', 'If I am not mistaken, ~.', 'Если я не ошибаюсь, ~.', 'Уточнение с if', 'Для «если я не ошибаюсь» используйте if I am not mistaken. Затем добавьте основную мысль.'],
+  ['psf', 'As far as I know, ~.', 'Насколько я знаю, ~.', 'Оговорка с as far as', 'Начните с as far as I know и сохраните время глагола в основной части.'],
+  ['psf', 'I should point out that ~.', 'Стоит отметить, что ~.', 'Глагол point out', 'После should поставьте point out без to. Затем с помощью that уточните, о чём идёт речь.', 'It is worth noting that ~.'],
+  ['psf', 'I must admit that ~.', 'Должен признать, что ~.', 'Признание с must', 'Поставьте admit без to после must. После that сохраняйте порядок слов утверждения.'],
+  ['p', 'Did I tell you that ~?', 'Я говорил тебе, что ~?', 'Вопрос с did', 'После Did I поставьте tell в начальной форме и укажите, кому вы говорили.'],
+  ['p', 'Do you remember how ~?', 'Ты помнишь, как ~?', 'Воспоминание о прошлом', 'О том, помнит ли собеседник, спросите в Present Simple. О самом событии скажите в прошедшем времени.'],
+  ['p', 'I had no idea that ~.', 'Я понятия не имел, что ~.', 'Прошедшее время', 'Скажите I had no idea и добавьте, о чём вы не знали.'],
+  ['p', 'When did you find out that ~?', 'Когда ты узнал, что ~?', 'Вопрос в Past Simple', 'После did используйте find out, а второе действие оставьте в прошедшем времени.'],
+  ['s', 'I wonder if ~.', 'Интересно, ~ или нет.', 'Косвенный вопрос с if', 'После I wonder if не меняйте местами подлежащее и сказуемое.', 'I wonder whether ~.'],
+  ['s', 'It seems that ~.', 'Кажется, что ~.', 'It seems that', 'Используйте безличное it и окончание -s у seems.'],
+  ['p', 'If I remember correctly, ~.', 'Если я правильно помню, ~.', 'Уточнение с if', 'Для оговорки о том, что вы помните сейчас, используйте Present Simple. Во второй части расскажите о прошлом.'],
+  ['p', 'As far as I remember, ~.', 'Насколько я помню, ~.', 'Выражение as far as', 'Поставьте as far as I remember в начале фразы, затем укажите, что произошло.'],
+];
+
