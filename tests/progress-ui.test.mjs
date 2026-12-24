@@ -69,7 +69,7 @@ test('empty and up-to-date states provide working paths without a bogus score or
   assert.equal(sourceHref('c2'), '#/learning-path/c2/lessons');
 });
 
-test('review cards show the original source, speech and actual next interval with grading locked until reveal', t => {
+test('review cards show the original source, translated front and actual next interval with grading locked until reveal', t => {
   const previous = globalThis.window;
   globalThis.window = { matchMedia: () => ({ matches: false }) };
   t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; });
@@ -78,7 +78,8 @@ test('review cards show the original source, speech and actual next interval wit
     card: { term: 'aunt', definition: 'тётя' } }] };
   const html = renderBatch(page);
   assert.match(html, /Oxford A1 · Люди/);
-  assert.match(html, /Прослушать «aunt»/);
+  assert.match(html, /<strong>тётя<\/strong>/);
+  assert.doesNotMatch(html, /speech-button/);
   assert.match(html, /через 14 дней/);
   assert.match(html, /через день/);
   assert.equal((html.match(/disabled=""/g) ?? []).length, 2);

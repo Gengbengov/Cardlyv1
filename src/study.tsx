@@ -19,7 +19,7 @@ import { BasketButton } from './word-basket';
 import './study.css';
 
 export const deckStudyModes = {
-  cards: { title: 'Карточки', instruction: 'Вспомните определение, переверните карточку и оцените ответ.' },
+  cards: { title: 'Карточки', instruction: 'Вспомните термин по определению, переверните карточку и оцените ответ.' },
   match: { title: 'Сопоставление' },
   write: { title: 'Ввод ответа', instruction: 'Прочитайте определение и напишите термин по памяти.' },
   test: { title: 'Тест' },
@@ -388,7 +388,7 @@ function FlipCard({ card, grade, animate }: {
 }) {
   const [revealed, setRevealed] = useState(false);
   const [hasRevealed, setHasRevealed] = useState(false);
-  const visibleImage = revealed ? card.imageUrl : card.termImageUrl;
+  const visibleImage = revealed ? card.termImageUrl : card.imageUrl;
 
   return <>
     <div className="flashcard-shell">
@@ -406,25 +406,25 @@ function FlipCard({ card, grade, animate }: {
         }}>
         <span className="flashcard-body">
           <span className="flashcard-face" aria-hidden={revealed}>
-            <span>Термин</span>
-            <span className="flashcard-answer">
-              <strong>{card.term}</strong>{card.termImageUrl && <CardPicture url={card.termImageUrl} />}
-            </span>
-            <small>Показать ответ <kbd aria-hidden="true">Пробел</kbd></small>
-          </span>
-          <span className="flashcard-face flashcard-back" aria-hidden={!revealed}>
             <span>Определение</span>
             <span className="flashcard-answer">
               <strong>{card.definition}</strong>{card.imageUrl && <CardPicture url={card.imageUrl} />}
             </span>
-            <small>Вернуться к термину</small>
+            <small>Показать ответ <kbd aria-hidden="true">Пробел</kbd></small>
+          </span>
+          <span className="flashcard-face flashcard-back" aria-hidden={!revealed}>
+            <span>Термин</span>
+            <span className="flashcard-answer">
+              <strong>{card.term}</strong>{card.termImageUrl && <CardPicture url={card.termImageUrl} />}
+            </span>
+            <small>Вернуться к определению</small>
           </span>
         </span>
       </button>
       <BasketButton term={card.term} definition={card.definition} />
-      <SpeechButton key={String(revealed)} text={revealed ? card.definition : card.term} />
+      <SpeechButton key={String(revealed)} text={revealed ? card.term : card.definition} />
     </div>
-    {visibleImage && <div className="flashcard-source"><ImageSource url={visibleImage} source={revealed ? card.imageSource : card.termImageSource} /></div>}
+    {visibleImage && <div className="flashcard-source"><ImageSource url={visibleImage} source={revealed ? card.termImageSource : card.imageSource} /></div>}
     <div className="actions">
       <button className="button secondary" disabled={!hasRevealed} onClick={() => grade(false)}>
         <kbd aria-hidden="true">←</kbd><span>Повторить{card.review && <small>через день</small>}</span>
