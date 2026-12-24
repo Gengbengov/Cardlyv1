@@ -44,6 +44,8 @@
 .flashcard-shell { position: relative; }
 .flashcard-shell > .speech-button { position: absolute; top: .55rem; right: .6rem; width: 2.55rem; height: 2.55rem; }
 .flashcard-shell > .speech-button[data-state="idle"] { background: var(--surface); }
+.flashcard-shell > .basket-toggle { position: absolute; top: .55rem; right: 3.35rem; z-index: 1; width: 2.55rem; height: 2.55rem; }
+.flashcard-shell > .basket-toggle .icon { width: 1.2rem; height: 1.2rem; }
 .flashcard { display: block; width: 100%; border: 0; border-radius: 1.1rem; padding: 0; background: transparent; perspective: 2200px; }
 .flashcard-body { display: grid; grid-template-columns: minmax(0, 1fr); transform-style: preserve-3d; transition: transform .48s cubic-bezier(.45, .05, .25, 1); }
 .flashcard[data-revealed="true"] .flashcard-body { transform: rotateY(180deg); }
