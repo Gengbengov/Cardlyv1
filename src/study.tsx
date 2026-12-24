@@ -15,6 +15,7 @@ import { reviewTime } from './progress-data';
 import { evaluateTest, isCorrectAnswer, normalizeAnswer, summarize, withAlternativeTerms } from './study-answers';
 import type { ActivityCard, ActivityResult, Attempt } from './study-answers';
 import { guardNavigation, mayLeave, releaseNavigation } from './navigation';
+import { BasketButton } from './word-basket';
 import './study.css';
 
 export const deckStudyModes = {
@@ -420,6 +421,7 @@ function FlipCard({ card, grade, animate }: {
           </span>
         </span>
       </button>
+      <BasketButton term={card.term} definition={card.definition} />
       <SpeechButton key={String(revealed)} text={revealed ? card.definition : card.term} />
     </div>
     {visibleImage && <div className="flashcard-source"><ImageSource url={visibleImage} source={revealed ? card.imageSource : card.termImageSource} /></div>}
