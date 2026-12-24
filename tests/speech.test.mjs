@@ -42,8 +42,8 @@ test('Oxford A1 People displays a speaker and pronounces aunt when the static wo
   window.matchMedia = () => ({ matches: false });
   const card = { term, definition: translation };
   const html = renderExercise('cards', [card]);
-  assert.match(html, /aria-label="Прослушать «aunt»"/);
-  assert.equal(html.match(/class="speech-button"/g).length, 1);
+  assert.match(html, /<strong>тётя<\/strong>/);
+  assert.doesNotMatch(html, /speech-button/);
   assert.doesNotMatch(renderText(translation), /speech-button/);
   assert.match(renderText(term), /Прослушать «aunt»/);
   assert.match(renderModes([card]), /1 из 1/);
@@ -113,17 +113,21 @@ test('speaker controls follow visible English text and do not reveal a hidden an
   for (const text of ['привет', 'hello world', 'hola']) assert.doesNotMatch(renderText(text), /button/);
   assert.match(renderPreview(hello), /<\/button><button type="button" title="Прослушать «hello»"/);
   assert.doesNotMatch(renderPreview({ term: 'привет', definition: 'hello' }), /hello|speech-button/);
+  assert.doesNotMatch(renderExercise('cards', [hello]), /speech-button|Прослушать/);
   const reversed = { term: 'привет', definition: 'hello' };
-  assert.doesNotMatch(renderExercise('cards', [reversed]), /speech-button|Прослушать/);
+  assert.match(renderExercise('cards', [reversed]), /Прослушать «hello»/);
+  assert.doesNotMatch(renderExercise('cards', [reversed]), /Прослушать «привет»/);
   const both = renderExercise('cards', [{ term: 'hello', definition: 'recall' }]);
   assert.equal(both.match(/class="speech-button"/g).length, 1);
-  assert.doesNotMatch(both, /Прослушать «recall»/);
+  assert.match(both, /Прослушать «recall»/);
+  assert.doesNotMatch(both, /Прослушать «hello»/);
   const spell = renderExercise('spell', [hello]);
   assert.match(spell, /aria-label="Прослушать слово"/);
   assert.doesNotMatch(spell, /hello|привет|<select/);
   assert.doesNotMatch(renderExercise('write', [hello]), /hello|speech-button/);
   assert.match(renderExercise('daily', [{ ...hello, isNew: true }]), /Прослушать «hello»/);
-  for (const mode of ['cards', 'match', 'learn', 'test']) {
+  assert.doesNotMatch(renderExercise('cards', [hello, recall]), /Прослушать/);
+  for (const mode of ['match', 'learn', 'test']) {
     const html = renderExercise(mode, [hello, recall]);
     assert.match(html, /aria-label="Прослушать «(hello|recall)»"/);
     assert.doesNotMatch(html, /Прослушать «(привет|вспоминать)»/);
